@@ -13,13 +13,8 @@ class ApiService {
   factory ApiService() => _instance;
   ApiService._internal();
 
-  // URL default: IP laptop di hotspot HP untuk device fisik Android
-  // Ganti IP ini sesuai hasil ipconfig saat laptop konek ke hotspot HP
-  String baseUrl = kIsWeb
-      ? 'http://127.0.0.1:8000'
-      : (defaultTargetPlatform == TargetPlatform.android
-          ? 'http://10.163.232.154:8000'
-          : 'http://127.0.0.1:8000');
+  // URL default: Cloudflare Tunnel untuk akses jarak jauh / beda jaringan
+  String baseUrl = 'https://samples-standings-jewel-executive.trycloudflare.com';
 
   UserDosen? currentUser;
   String? authToken; // Menyimpan JWT Access Token setelah login
@@ -66,11 +61,36 @@ class ApiService {
         throw Exception('Email atau kata sandi Firebase salah.');
       }
 
-      final profil = await FirebaseService().getDosen(input);
+      var profil = await FirebaseService().getDosen(input);
       if (profil == null) {
-        throw Exception(
-          'Akun Firebase berhasil login, tetapi profil dosen tidak ditemukan di Realtime Database.',
+        // Fallback: Jika email terdaftar di Firebase Auth tapi belum tersinkron di node 'dosen',
+        // buat profil default otomatis agar dosen tetap bisa masuk ke dashboard
+        final emailPrefix = input.split('@').first;
+        final formattedName = emailPrefix
+            .replaceAll(RegExp(r'[._-]'), ' ')
+            .split(' ')
+            .map((s) => s.isNotEmpty ? s[0].toUpperCase() + s.substring(1) : '')
+            .join(' ');
+        
+        final fallbackProfil = UserDosen(
+          nip: emailPrefix,
+          nama: formattedName.isNotEmpty ? formattedName : 'Dosen EduSense',
+          email: input,
+          programStudi: 'Teknik Informatika',
+          mataKuliah: 'Vision AI & IoT Smart Classroom',
+          kelasAktif: 'TI-3A',
         );
+
+        try {
+          await FirebaseService().registerDosenAccount(
+            nama: fallbackProfil.nama,
+            nip: fallbackProfil.nip,
+            email: fallbackProfil.email,
+            password: password,
+          );
+        } catch (_) {}
+
+        profil = fallbackProfil;
       }
 
       currentUser = profil;

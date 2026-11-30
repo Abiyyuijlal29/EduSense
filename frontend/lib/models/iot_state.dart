@@ -14,14 +14,31 @@ class IoTState {
   });
 
   factory IoTState.fromJson(Map<String, dynamic> json) {
+    double parseNum(dynamic val, double fallback) {
+      if (val is num) return val.toDouble();
+      if (val is String) {
+        final parsed = double.tryParse(val);
+        if (parsed != null) return parsed;
+      }
+      return fallback;
+    }
+
+    int parseInt(dynamic val, int fallback) {
+      if (val is int) return val;
+      if (val is num) return val.toInt();
+      if (val is String) {
+        final parsed = int.tryParse(val);
+        if (parsed != null) return parsed;
+      }
+      return fallback;
+    }
+
     return IoTState(
-      suhu: (json['suhu'] is num) ? (json['suhu'] as num).toDouble() : 28.0,
-      kelembaban: (json['kelembaban'] is num)
-          ? (json['kelembaban'] as num).toDouble()
-          : 60.0,
-      modeKipas: json['mode_kipas'] ?? 'Auto',
-      kecepatanKipas: json['kecepatan_kipas'] ?? 1,
-      statusRuangan: json['status_ruangan'] ?? 'Normal',
+      suhu: parseNum(json['suhu'], 28.0),
+      kelembaban: parseNum(json['kelembaban'], 60.0),
+      modeKipas: (json['mode_kipas'] ?? 'Auto').toString(),
+      kecepatanKipas: parseInt(json['kecepatan_kipas'], 1),
+      statusRuangan: (json['status_ruangan'] ?? 'Normal').toString(),
     );
   }
 

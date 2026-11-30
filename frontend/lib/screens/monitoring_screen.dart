@@ -160,8 +160,20 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
 
   @override
   Widget build(BuildContext context) {
-    int siswaTidur = _presensiList.where((m) => m.isTertidur).length;
-    int siswaFokus = _presensiList.length - siswaTidur;
+    // Prioritaskan data deteksi AI Vision live dari monitoring/latest Firebase jika ada
+    final int liveHadir = _monitoring?['siswa_hadir'] is num
+        ? (_monitoring!['siswa_hadir'] as num).toInt()
+        : _presensiList.length;
+    final int liveFokus = _monitoring?['siswa_memperhatikan'] is num
+        ? (_monitoring!['siswa_memperhatikan'] as num).toInt()
+        : (_presensiList.where((m) => !m.isTertidur).length);
+    final int liveTidur = _monitoring?['siswa_tertidur'] is num
+        ? (_monitoring!['siswa_tertidur'] as num).toInt()
+        : (_presensiList.where((m) => m.isTertidur).length);
+
+    int siswaTidur = liveTidur;
+    int siswaFokus = liveFokus;
+    int siswaHadir = liveHadir;
 
     // [FIREBASE] status AI, model, resolusi, dan fps dibaca dari Firebase
     final bool aiOnline =
@@ -347,13 +359,7 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                                     ),
                                   ],
                                 ),
-                                Text(
-                                  'Model: $modelAi',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.7),
-                                    fontSize: 10,
-                                  ),
-                                ),
+                                const SizedBox.shrink(),
                               ],
                             ),
                           ),
@@ -399,7 +405,7 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
                                         content: Text(
-                                          'Menjalankan inferensi YOLOv8 ke API...',
+                                          'Menjalankan inferensi YOLO26s ke API...',
                                         ),
                                         duration: Duration(seconds: 1),
                                       ),
@@ -460,7 +466,7 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                         Expanded(
                           child: _buildMetricCard(
                             title: 'Hadir di Kelas',
-                            value: '${_presensiList.length}',
+                            value: '$siswaHadir',
                             icon: Icons.people_alt_outlined,
                             color: const Color(0xFF1E3A8A),
                           ),
@@ -689,30 +695,43 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
 
   Future<void> _pollFrames() async {
     try {
+      int consecutiveErrors = 0;
       while (mounted && widget.isOnline && !_hasFeedError) {
-        final frameUri = Uri.parse(
-          '${ApiService().baseUrl}/api/kamera/frame',
-        );
-        final response = await _httpClient
-            .get(
-              frameUri,
-              headers: {
-                ...ApiService().authHeaders,
-                'ngrok-skip-browser-warning': 'true',
-              },
-            )
-            .timeout(const Duration(seconds: 4));
+        try {
+          final frameUri = Uri.parse(
+            '${ApiService().baseUrl}/api/kamera/frame',
+          );
+          final response = await _httpClient
+              .get(
+                frameUri,
+                headers: {
+                  ...ApiService().authHeaders,
+                  'ngrok-skip-browser-warning': 'true',
+                },
+              )
+              .timeout(const Duration(seconds: 4));
 
-        if (response.statusCode != 200 ||
-            response.headers['content-type']?.startsWith('image/') != true) {
+          if (response.statusCode == 200 &&
+              response.headers['content-type']?.startsWith('image/') == true) {
+            consecutiveErrors = 0;
+            if (!mounted) return;
+            setState(() => _latestFrame = response.bodyBytes);
+          } else {
+            consecutiveErrors++;
+          }
+        } catch (_) {
+          consecutiveErrors++;
+        }
+
+        if (consecutiveErrors >= 5) {
           throw StateError(
-            'Frame kamera gagal dimuat (HTTP ${response.statusCode}).',
+            'Koneksi frame kamera terputus setelah 5x percobaan.',
           );
         }
 
-        if (!mounted) return;
-        setState(() => _latestFrame = response.bodyBytes);
-        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await Future<void>.delayed(
+          Duration(milliseconds: consecutiveErrors > 0 ? 500 : 150),
+        );
       }
     } catch (error) {
       if (mounted) {
@@ -756,7 +775,7 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Masukkan IP Laptop Anda di jaringan Wi-Fi:',
+              'Masukkan URL Server (Cloudflare atau IP Lokal):',
               style: TextStyle(fontSize: 13, color: Colors.grey),
             ),
             const SizedBox(height: 8),
@@ -764,12 +783,12 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
               controller: controller,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'http://192.168.100.78:8000',
+                hintText: 'https://xxx.trycloudflare.com',
               ),
             ),
             const SizedBox(height: 10),
             const Text(
-              'Catatan: HP dan Laptop harus berada di satu jaringan Wi-Fi yang sama.',
+              'Catatan: Gunakan URL Cloudflare Tunnel agar bisa diakses dari jaringan internet mana saja.',
               style: TextStyle(fontSize: 11, color: Colors.blueGrey),
             ),
           ],

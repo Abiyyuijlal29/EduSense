@@ -23,7 +23,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
 TARGET_FOLDER = os.path.join(PROJECT_ROOT, "dataset", "raw", "dataset_cctv_tersaring")
 MAPPING_CSV = os.path.join(PROJECT_ROOT, "dataset", "mapping_frames_part.csv")
-POSE_MODEL_PATH = os.path.join(PROJECT_ROOT, "yolov8s-pose.pt")
+POSE_MODEL_PATH = os.path.join(PROJECT_ROOT, "backend", "models", "yolov8s-pose.pt")
 
 
 def box_contains_center(outer: Tuple[float, float, float, float], inner: Tuple[float, float, float, float]) -> bool:

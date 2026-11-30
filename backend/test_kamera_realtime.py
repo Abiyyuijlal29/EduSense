@@ -23,6 +23,7 @@ Fitur Utama:
 import os
 import sys
 import time
+import threading
 from datetime import datetime
 import cv2
 import numpy as np
@@ -41,17 +42,25 @@ os.makedirs(SAVE_DIR, exist_ok=True)
 # -------------------------------------------------------------
 model_yolo = None
 nama_model_aktif = "Tidak Aktif"
+arsitektur_model = "YOLO"
 
 try:
     from ultralytics import YOLO
     if os.path.exists(MODEL_CUSTOM):
-        print(f"[INIT] Memuat model YOLOv8 custom dari: {MODEL_CUSTOM}")
+        print(f"[INIT] Memuat model YOLO custom dari: {MODEL_CUSTOM}")
         model_yolo = YOLO(MODEL_CUSTOM)
-        nama_model_aktif = "YOLOv8s (Custom EduSense)"
+        raw_yaml = (
+            getattr(getattr(model_yolo, "model", None), "yaml", {}).get("yaml_file")
+            or ((getattr(model_yolo, "ckpt", None) or {}).get("train_args", {}) or {}).get("model")
+            or "yolo26s.yaml"
+        )
+        arsitektur_model = os.path.splitext(os.path.basename(str(raw_yaml)))[0].upper().replace("YOLO", "YOLO")
+        nama_model_aktif = f"{arsitektur_model} (Custom EduSense)"
     else:
         print(f"[WARN] File '{MODEL_CUSTOM}' belum ditemukan.")
         print("[INIT] Memuat model 'yolov8n.pt' untuk pengujian kamera...")
         model_yolo = YOLO("yolov8n.pt")
+        arsitektur_model = "YOLOv8n"
         nama_model_aktif = "YOLOv8n (Pre-trained Fallback)"
 except Exception as e:
     print(f"[ERROR] Gagal memuat library Ultralytics YOLO: {e}")
@@ -115,147 +124,186 @@ def main():
     print("  [q] Keluar")
     print("=" * 65)
 
-    cap = cv2.VideoCapture(0)
+    camera_index = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else int(os.getenv("CAMERA_INDEX", "0"))
+    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW) if os.name == "nt" else cv2.VideoCapture(camera_index)
     if not cap.isOpened():
-        print("[ERROR] Kamera laptop (indeks 0) tidak dapat dibuka!")
+        cap = cv2.VideoCapture(camera_index)
+    if not cap.isOpened():
+        print(f"[ERROR] Kamera (indeks {camera_index}) tidak dapat dibuka!")
         return
+    print(f"[INFO] Kamera indeks {camera_index} berhasil dibuka.")
 
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    cap.set(cv2.CAP_PROP_FPS, 30)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
     mode = 1
     prev_time = time.time()
     fps = 30.0
-    conf_threshold = 0.40  # Ambang batas optimal (bersih dari background noise)
+    conf_threshold = 0.40
     frame_counter = 0
-    FRAME_SKIP = 2  # Inferensi setiap 2 frame agar tetap lancar di CPU
 
+    # --- Inferensi Asinkron di Thread Terpisah (CPU-bound) ---
+    infer_lock = threading.Lock()
+    latest_infer_frame = None       # Frame terbaru yang akan di-infer
+    infer_busy = False              # Apakah worker sedang memproses
     cached_boxes = []
     cached_count_wajah = 0
     cached_count_tidur = 0
+    stop_event = threading.Event()
 
-    window_name = "EduSense - Real-Time Vision AI Camera (YOLOv8)"
+    def inference_worker():
+        """Thread worker: mengambil frame terbaru dan menjalankan YOLO predict tanpa memblokir loop kamera."""
+        nonlocal latest_infer_frame, cached_boxes, cached_count_wajah, cached_count_tidur, infer_busy
+        while not stop_event.is_set():
+            frame_to_process = None
+            with infer_lock:
+                if latest_infer_frame is not None:
+                    frame_to_process = latest_infer_frame
+                    latest_infer_frame = None
+                    infer_busy = True
+
+            if frame_to_process is None or model_yolo is None:
+                time.sleep(0.005)
+                continue
+
+            current_boxes = []
+            c_wajah = 0
+            c_tidur = 0
+            try:
+                results = model_yolo.predict(frame_to_process, conf=conf_threshold, imgsz=320, verbose=False)
+                for r in results:
+                    for box in r.boxes:
+                        cls_id = int(box.cls[0])
+                        conf_val = float(box.conf[0])
+                        label_nama = model_yolo.names.get(cls_id, f"class_{cls_id}")
+                        x1, y1, x2, y2 = [int(v) for v in box.xyxy[0].tolist()]
+
+                        if label_nama == "head_down":
+                            c_tidur += 1
+                            color = (0, 0, 255)
+                            label_display = f"Tertidur ({conf_val:.2f})"
+                        else:
+                            c_wajah += 1
+                            color = (0, 255, 0)
+                            label_display = f"Memperhatikan ({conf_val:.2f})"
+
+                        current_boxes.append((x1, y1, x2, y2, color, label_display))
+            except Exception:
+                pass
+
+            with infer_lock:
+                cached_boxes = current_boxes
+                cached_count_wajah = c_wajah
+                cached_count_tidur = c_tidur
+                infer_busy = False
+
+    worker_thread = threading.Thread(target=inference_worker, daemon=True)
+    worker_thread.start()
+
+    window_name = f"EduSense - Real-Time Vision AI Camera ({arsitektur_model})"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            print("[ERROR] Gagal membaca frame dari webcam!")
-            break
+    try:
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                print("[ERROR] Gagal membaca frame dari webcam!")
+                break
 
-        frame_counter += 1
-        current_time = time.time()
-        fps = 1.0 / max(current_time - prev_time, 1e-5)
-        prev_time = current_time
+            frame = cv2.resize(frame, (640, 480))
+            frame_counter += 1
+            current_time = time.time()
+            instant_fps = 1.0 / max(current_time - prev_time, 1e-5)
+            fps = 0.85 * fps + 0.15 * instant_fps  # Smoothed FPS
+            prev_time = current_time
 
-        raw_rgb = frame.copy()
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        sharpness = calculate_sharpness(gray)
-        gray_3ch = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+            raw_rgb = frame.copy()
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            sharpness = calculate_sharpness(gray)
+            gray_3ch = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
 
-        # ---------------------------------------------------------
-        # INFERENSI MURNI YOLOV8
-        # ---------------------------------------------------------
-        if frame_counter % FRAME_SKIP == 0 and model_yolo is not None:
-            current_boxes = []
-            count_wajah = 0
-            count_tidur = 0
+            # Kirim frame terbaru ke worker thread (non-blocking)
+            with infer_lock:
+                if not infer_busy:
+                    latest_infer_frame = raw_rgb
+                active_boxes = list(cached_boxes)
+                count_wajah = cached_count_wajah
+                count_tidur = cached_count_tidur
 
-            results = model_yolo.predict(raw_rgb, conf=conf_threshold, imgsz=320, verbose=False)
-            for r in results:
-                for box in r.boxes:
-                    cls_id = int(box.cls[0])
-                    conf = float(box.conf[0])
-                    label_nama = model_yolo.names.get(cls_id, f"class_{cls_id}")
-                    x1, y1, x2, y2 = [int(v) for v in box.xyxy[0].tolist()]
+            # ---------------------------------------------------------
+            # RENDERING BOUNDING BOX
+            # ---------------------------------------------------------
+            bbox_frame = frame.copy()
+            for (x1, y1, x2, y2, color, label_display) in active_boxes:
+                cv2.rectangle(bbox_frame, (x1, y1), (x2, y2), color, 2)
+                cv2.rectangle(bbox_frame, (x1, max(0, y1 - 24)), (x1 + len(label_display) * 11, y1), color, -1)
+                cv2.putText(bbox_frame, label_display, (x1 + 4, max(12, y1 - 6)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
 
-                    if label_nama == "head_down":
-                        count_tidur += 1
-                        color = (0, 0, 255)  # Merah: Tertidur
-                        label_display = f"Tertidur ({conf:.2f})"
-                    else:
-                        count_wajah += 1
-                        color = (0, 255, 0)  # Hijau: Memperhatikan
-                        label_display = f"Memperhatikan ({conf:.2f})"
+            # ---------------------------------------------------------
+            # MODE TAMPILAN
+            # ---------------------------------------------------------
+            if mode == 1:
+                display_img = bbox_frame
+                draw_hud(display_img, f"Normal (Raw + {arsitektur_model})", fps, sharpness, count_wajah, count_tidur, conf_threshold, nama_model_aktif)
 
-                    current_boxes.append((x1, y1, x2, y2, color, label_display))
+            elif mode == 2:
+                display_img = gray_3ch.copy()
+                mask = cv2.absdiff(bbox_frame, raw_rgb)
+                mask_gray = cv2.cvtColor(mask, cv2.COLOR_BGR2GRAY)
+                display_img[mask_gray > 10] = bbox_frame[mask_gray > 10]
+                draw_hud(display_img, f"Grayscale (Hitam-Putih + {arsitektur_model})", fps, sharpness, count_wajah, count_tidur, conf_threshold, nama_model_aktif)
 
-            cached_boxes = current_boxes
-            cached_count_wajah = count_wajah
-            cached_count_tidur = count_tidur
+            elif mode == 3:
+                h_s, w_s = 240, 320
+                p1 = cv2.resize(raw_rgb, (w_s, h_s))
+                cv2.putText(p1, "[1] Raw RGB Feed", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
 
-        # ---------------------------------------------------------
-        # RENDERING BOUNDING BOX
-        # ---------------------------------------------------------
-        bbox_frame = frame.copy()
-        for (x1, y1, x2, y2, color, label_display) in cached_boxes:
-            cv2.rectangle(bbox_frame, (x1, y1), (x2, y2), color, 2)
-            cv2.rectangle(bbox_frame, (x1, max(0, y1 - 24)), (x1 + len(label_display) * 11, y1), color, -1)
-            cv2.putText(bbox_frame, label_display, (x1 + 4, max(12, y1 - 6)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+                p2 = cv2.resize(gray_3ch, (w_s, h_s))
+                cv2.putText(p2, f"[2] Grayscale (Fokus: {sharpness:.1f})", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
 
-        count_wajah = cached_count_wajah
-        count_tidur = cached_count_tidur
+                p3 = cv2.resize(bbox_frame, (w_s, h_s))
+                cv2.putText(p3, f"[3] {arsitektur_model} (Tidur: {count_tidur})", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
 
-        # ---------------------------------------------------------
-        # MODE TAMPILAN
-        # ---------------------------------------------------------
-        if mode == 1:
-            display_img = bbox_frame
-            draw_hud(display_img, "Normal (Raw + YOLOv8)", fps, sharpness, count_wajah, count_tidur, conf_threshold, nama_model_aktif)
+                panel_top = np.hstack([p1, p2])
+                panel_bot = np.hstack([p3, p1.copy()])
+                display_img = np.vstack([panel_top, panel_bot])
+                draw_hud(display_img, "Side-by-Side Panel", fps, sharpness, count_wajah, count_tidur, conf_threshold, nama_model_aktif)
 
-        elif mode == 2:
-            display_img = gray_3ch.copy()
-            mask = cv2.absdiff(bbox_frame, raw_rgb)
-            mask_gray = cv2.cvtColor(mask, cv2.COLOR_BGR2GRAY)
-            display_img[mask_gray > 10] = bbox_frame[mask_gray > 10]
-            draw_hud(display_img, "Grayscale (Hitam-Putih + YOLOv8)", fps, sharpness, count_wajah, count_tidur, conf_threshold, nama_model_aktif)
+            cv2.imshow(window_name, display_img)
 
-        elif mode == 3:
-            h_s, w_s = 240, 320
-            p1 = cv2.resize(raw_rgb, (w_s, h_s))
-            cv2.putText(p1, "[1] Raw RGB Feed", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
-
-            p2 = cv2.resize(gray_3ch, (w_s, h_s))
-            cv2.putText(p2, f"[2] Grayscale (Fokus: {sharpness:.1f})", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
-
-            p3 = cv2.resize(bbox_frame, (w_s, h_s))
-            cv2.putText(p3, f"[3] YOLOv8 (Tidur: {count_tidur})", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
-
-            panel_top = np.hstack([p1, p2])
-            panel_bot = np.hstack([p3, p1.copy()])
-            display_img = np.vstack([panel_top, panel_bot])
-            draw_hud(display_img, "Side-by-Side Panel", fps, sharpness, count_wajah, count_tidur, conf_threshold, nama_model_aktif)
-
-        cv2.imshow(window_name, display_img)
-
-        # ---------------------------------------------------------
-        # KONTROL KEYBOARD
-        # ---------------------------------------------------------
-        key = cv2.waitKey(1) & 0xFF
-        if key == ord('q'):
-            print("\n[INFO] Menutup kamera...")
-            break
-        elif key == ord('1'):
-            mode = 1
-        elif key == ord('2'):
-            mode = 2
-        elif key == ord('3'):
-            mode = 3
-        elif key in (ord('+'), ord('=')):
-            conf_threshold = min(0.95, conf_threshold + 0.05)
-            print(f"[KONTROL] Ambang Batas Conf dinaikkan: {conf_threshold:.2f}")
-        elif key in (ord('-'), ord('_')):
-            conf_threshold = max(0.10, conf_threshold - 0.05)
-            print(f"[KONTROL] Ambang Batas Conf diturunkan: {conf_threshold:.2f}")
-        elif key == ord('s'):
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = os.path.join(SAVE_DIR, f"screenshot_{timestamp}.jpg")
-            cv2.imwrite(filename, display_img)
-            print(f"[SCREENSHOT] Disimpan: {filename}")
-
-    cap.release()
-    cv2.destroyAllWindows()
+            # ---------------------------------------------------------
+            # KONTROL KEYBOARD
+            # ---------------------------------------------------------
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord('q'):
+                print("\n[INFO] Menutup kamera...")
+                break
+            elif key == ord('1'):
+                mode = 1
+            elif key == ord('2'):
+                mode = 2
+            elif key == ord('3'):
+                mode = 3
+            elif key in (ord('+'), ord('=')):
+                conf_threshold = min(0.95, conf_threshold + 0.05)
+                print(f"[KONTROL] Ambang Batas Conf dinaikkan: {conf_threshold:.2f}")
+            elif key in (ord('-'), ord('_')):
+                conf_threshold = max(0.10, conf_threshold - 0.05)
+                print(f"[KONTROL] Ambang Batas Conf diturunkan: {conf_threshold:.2f}")
+            elif key == ord('s'):
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                filename = os.path.join(SAVE_DIR, f"screenshot_{timestamp}.jpg")
+                cv2.imwrite(filename, display_img)
+                print(f"[SCREENSHOT] Disimpan: {filename}")
+    finally:
+        stop_event.set()
+        worker_thread.join(timeout=2)
+        cap.release()
+        cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":

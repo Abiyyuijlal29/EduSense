@@ -20,9 +20,9 @@ TARGET_FOLDER = os.path.join(PROJECT_ROOT, "dataset", "raw", "dataset_cctv_tersa
 MAPPING_CSV = os.path.join(PROJECT_ROOT, "dataset", "mapping_frames_part.csv")
 
 SOURCE_PARTS = [
-    ("frames_part1", os.path.join(PROJECT_ROOT, "frames_part1", "frames")),
-    ("frames_part2", os.path.join(PROJECT_ROOT, "frames_part2", "frames")),
-    ("frames_part3", os.path.join(PROJECT_ROOT, "frames_part3", "frames")),
+    ("frames_part1", os.path.join(PROJECT_ROOT, "dataset", "raw", "frames_part1", "frames")),
+    ("frames_part2", os.path.join(PROJECT_ROOT, "dataset", "raw", "frames_part2", "frames")),
+    ("frames_part3", os.path.join(PROJECT_ROOT, "dataset", "raw", "frames_part3", "frames")),
 ]
 
 

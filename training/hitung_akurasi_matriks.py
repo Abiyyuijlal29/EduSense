@@ -1,42 +1,42 @@
 """
 Skrip Perhitungan Akurasi, Precision, Recall, dan F1-Score
-Berdasarkan Confusion Matrix EduSense (YOLOv8)
-=========================================================
+Berdasarkan Confusion Matrix EduSense (YOLO26s - Test Split 281 Gambar)
+========================================================================
 """
 
 import numpy as np
 import pandas as pd
 
 # -------------------------------------------------------------
-# 1. DEFINISI DATA CONFUSION MATRIX (Sesuai Gambar Hasil YOLO)
+# 1. DEFINISI DATA CONFUSION MATRIX (Hasil Evaluasi YOLO26s Test Split)
 # -------------------------------------------------------------
 # Baris: Predicted (Prediksi) -> ['wajah', 'head_down', 'background']
 # Kolom: True (Sebenarnya)   -> ['wajah', 'head_down', 'background']
 
 matrix = np.array([
     # True: wajah, head_down, background
-    [48,           2,         108],  # Prediksi: wajah
-    [0,           72,         124],  # Prediksi: head_down
-    [0,            0,           0]   # Prediksi: background (terlewat/FN)
+    [430,          1,         586],  # Prediksi: wajah
+    [6,          122,         756],  # Prediksi: head_down
+    [2,            0,           0]   # Prediksi: background (terlewat/FN)
 ])
 
 classes = ['wajah', 'head_down']
 
 # Ekstraksi Elemen Matriks
-tp_wajah = matrix[0, 0]        # True Positif Wajah (48)
-fp_cls_wajah = matrix[0, 1]    # Salah deteksi: head_down dikira wajah (2)
-fp_bg_wajah = matrix[0, 2]     # False Alarm dari background (108)
+tp_wajah = matrix[0, 0]        # True Positif Wajah (430)
+fp_cls_wajah = matrix[0, 1]    # Salah deteksi: head_down dikira wajah (1)
+fp_bg_wajah = matrix[0, 2]     # False Alarm dari background (586)
 
-tp_sleep = matrix[1, 1]        # True Positif Head Down (72)
-fp_cls_sleep = matrix[1, 0]    # Salah deteksi: wajah dikira head_down (0)
-fp_bg_sleep = matrix[1, 2]     # False Alarm dari background (124)
+tp_sleep = matrix[1, 1]        # True Positif Head Down (122)
+fp_cls_sleep = matrix[1, 0]    # Salah deteksi: wajah dikira head_down (6)
+fp_bg_sleep = matrix[1, 2]     # False Alarm dari background (756)
 
-fn_wajah = matrix[1, 0] + matrix[2, 0]  # Wajah yang tidak terdeteksi (0)
-fn_sleep = matrix[0, 1] + matrix[2, 1]  # Head Down yang dikira wajah/bg (2)
+fn_wajah = matrix[1, 0] + matrix[2, 0]  # Wajah yang tidak terdeteksi/salah kelas (8)
+fn_sleep = matrix[0, 1] + matrix[2, 1]  # Head Down yang dikira wajah/bg (1)
 
-total_true_wajah = tp_wajah + fn_wajah  # 48
-total_true_sleep = tp_sleep + fn_sleep  # 74
-total_ground_truth = total_true_wajah + total_true_sleep  # 122
+total_true_wajah = tp_wajah + fn_wajah  # 438
+total_true_sleep = tp_sleep + fn_sleep  # 123
+total_ground_truth = total_true_wajah + total_true_sleep  # 561
 
 # -------------------------------------------------------------
 # 2. RUMUS & PERHITUNGAN METRIK

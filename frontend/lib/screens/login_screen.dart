@@ -84,12 +84,12 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: urlController,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'Contoh: http://192.168.1.10:8000',
+                hintText: 'Contoh: https://xxx.trycloudflare.com',
               ),
             ),
             const SizedBox(height: 10),
             const Text(
-              'Tips:\n- Emulator Android: http://10.0.2.2:8000\n- HP Fisik via WiFi: http://<IP_Laptop>:8000\n- Windows Desktop: http://127.0.0.1:8000',
+              'Tips:\n- Akses Internet (Cloudflare): https://<tunnel>.trycloudflare.com\n- Satu WiFi: http://<IP_Laptop>:8000\n- Emulator: http://10.0.2.2:8000',
               style: TextStyle(fontSize: 11, color: Colors.blueGrey),
             ),
           ],

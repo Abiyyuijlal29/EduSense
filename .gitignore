@@ -61,3 +61,13 @@ desktop.ini
 
 # 8. Kredensial layanan backend
 backend/.env
+
+# 9. Model weights (file besar, download terpisah)
+*.pt
+*.onnx
+
+# 10. Cloudflared binary
+cloudflared.exe
+
+# 11. Data mentah (terlalu besar untuk repo)
+dataset/raw/

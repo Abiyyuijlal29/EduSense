@@ -230,10 +230,9 @@ class FirebaseService {
       .map((e) => _parsePresensi(e.snapshot) ?? <MahasiswaPresensi>[]);
 
   /// Mendengarkan perubahan data IoT:
-  /// Memantau iot_ruangan dan /iot secara bersamaan sehingga apapun node yang diupdate ESP32,
-  /// aplikasi langsung merespons.
+  /// Memantau node /iot dan juga /iot_ruangan agar data suhu ESP32 selalu tertangkap real-time.
   Stream<IoTState?> watchIoT() =>
-      _iotQuery.onValue.map((e) => _parseIoT(e.snapshot));
+      _db.ref('iot').onValue.map((e) => _parseIoT(e.snapshot));
 
   Stream<Map<String, dynamic>?> watchLatest(String path) => _db
       .ref(path)
@@ -262,15 +261,15 @@ class FirebaseService {
 
   Future<IoTState?> getIoTStatus() async {
     try {
-      // 1. Cek dari node iot_ruangan
-      final snapRuangan = await _iotQuery.get().timeout(_timeout);
-      final resRuangan = _parseIoT(snapRuangan);
-      if (resRuangan != null) return resRuangan;
-
-      // 2. Cek dari node direct /iot
+      // 1. Cek dari node direct /iot (yang ditulis langsung oleh ESP32)
       final snapDirect = await _iotDirectRef.get().timeout(_timeout);
       final resDirect = _parseIoT(snapDirect);
       if (resDirect != null) return resDirect;
+
+      // 2. Cek dari node iot_ruangan
+      final snapRuangan = await _iotQuery.get().timeout(_timeout);
+      final resRuangan = _parseIoT(snapRuangan);
+      if (resRuangan != null) return resRuangan;
     } catch (e) {
       debugPrint('Firebase getIoTStatus gagal: $e');
     }

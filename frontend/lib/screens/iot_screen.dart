@@ -95,10 +95,11 @@ class _IoTScreenState extends State<IoTScreen>
   }
 
   /// Menghitung kecepatan otomatis berdasar data pemicu suhu ruangan (DHT22)
+  /// Selaras dengan ambang batas ESP32: < 28.0 (Mati), 28.0 - 29.4 (Level 1), 29.5 - 30.9 (Level 2), >= 31.0 (Level 3)
   int _calculateAutoSpeed(double suhu) {
-    if (suhu < 26.0) return 0;
-    if (suhu <= 28.5) return 1;
-    if (suhu <= 31.0) return 2;
+    if (suhu < 28.0) return 0;
+    if (suhu < 29.5) return 1;
+    if (suhu < 31.0) return 2;
     return 3;
   }
 
@@ -809,27 +810,27 @@ class _IoTScreenState extends State<IoTScreen>
           ),
           const SizedBox(height: 12),
           _buildTriggerRuleRow(
-            '< 26.0 °C',
+            '< 28.0 °C',
             'Kipas Mati (0)',
-            suhu < 26.0 && isAuto,
+            suhu < 28.0 && isAuto,
           ),
           const SizedBox(height: 6),
           _buildTriggerRuleRow(
-            '26.0 °C - 28.5 °C',
-            'Kecepatan Pelan (Level 1)',
-            suhu >= 26.0 && suhu <= 28.5 && isAuto,
+            '28.0 °C - 29.4 °C',
+            'Kecepatan Rendah (Level 1)',
+            suhu >= 28.0 && suhu < 29.5 && isAuto,
           ),
           const SizedBox(height: 6),
           _buildTriggerRuleRow(
-            '28.6 °C - 31.0 °C',
+            '29.5 °C - 30.9 °C',
             'Kecepatan Sedang (Level 2)',
-            suhu > 28.5 && suhu <= 31.0 && isAuto,
+            suhu >= 29.5 && suhu < 31.0 && isAuto,
           ),
           const SizedBox(height: 6),
           _buildTriggerRuleRow(
-            '> 31.0 °C',
+            '>= 31.0 °C',
             'Kecepatan Maksimal (Level 3)',
-            suhu > 31.0 && isAuto,
+            suhu >= 31.0 && isAuto,
           ),
         ],
       ),

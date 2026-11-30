@@ -126,9 +126,13 @@ class CameraManager:
         self.fps = 0.0
         self.count_wajah = 0
         self.count_tidur = 0
-        self.detector_name = "YOLOv8s"
+        self.detector_name = "YOLO26s"
         self.thread = None
         self.is_simulation = False
+        raw_source = os.getenv("CAMERA_SOURCE") or os.getenv("CAMERA_INDEX") or "0"
+        self.camera_source = self._parse_camera_source(raw_source)
+        self.camera_index = self.camera_source if isinstance(self.camera_source, int) else -1
+        self._explicit_source = bool(os.getenv("CAMERA_SOURCE") or os.getenv("CAMERA_INDEX"))
         self.cctv_images = []
         self.cctv_idx = 0
         self._init_cctv_dataset()
@@ -161,22 +165,85 @@ class CameraManager:
                     self.cctv_images = files
                     break
 
-    def start(self, camera_index: int = 0) -> bool:
+    @staticmethod
+    def _parse_camera_source(raw_source) -> int | str:
+        if isinstance(raw_source, int):
+            return raw_source
+        text = str(raw_source).strip()
+        if text.isdigit():
+            return int(text)
+        return text
+
+    def _open_hardware_camera(self, source: int | str):
+        """Mencoba membuka webcam USB (indeks) atau IP Camera (RTSP/HTTP) dengan backend OpenCV yang kompatibel."""
+        if isinstance(source, str):
+            for backend in (cv2.CAP_FFMPEG, cv2.CAP_ANY):
+                cap = cv2.VideoCapture(source, backend)
+                if cap is not None and cap.isOpened():
+                    ret, frame = cap.read()
+                    if ret and frame is not None:
+                        return cap
+                    cap.release()
+                elif cap is not None:
+                    cap.release()
+            return None
+
+        backends = [cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY] if os.name == "nt" else [cv2.CAP_ANY]
+        for backend in backends:
+            cap = cv2.VideoCapture(source, backend)
+            if cap is not None and cap.isOpened():
+                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                cap.set(cv2.CAP_PROP_FPS, 30)
+                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                ret, frame = cap.read()
+                if ret and frame is not None:
+                    return cap
+                cap.release()
+            elif cap is not None:
+                cap.release()
+        return None
+
+    def start(self, camera_index: Optional[int] = None, camera_source: Optional[str] = None, force_restart: bool = False) -> bool:
         with self.lock:
+            explicit = camera_source is not None or camera_index is not None or self._explicit_source
+            if camera_source is not None:
+                target_source = self._parse_camera_source(camera_source)
+            elif camera_index is not None:
+                target_source = camera_index
+            else:
+                target_source = self.camera_source
+
             if self.is_running:
-                return True
-            try:
-                self.cap = cv2.VideoCapture(camera_index)
-                if not self.cap.isOpened():
-                    print(f"[INFO] Kamera hardware #{camera_index} tidak dapat dibuka / tidak terhubung.")
+                if not force_restart and target_source == self.camera_source:
+                    return True
+                self.is_running = False
+                if self.cap is not None:
+                    self.cap.release()
                     self.cap = None
+                if self.thread is not None and self.thread.is_alive():
+                    self.thread.join(timeout=1.5)
+
+            self.camera_source = target_source
+            self.camera_index = target_source if isinstance(target_source, int) else -1
+            try:
+                self.cap = self._open_hardware_camera(target_source)
+                if self.cap is None and not explicit and target_source == 0:
+                    # Jika kamera default 0 gagal, coba otomatis indeks 1 (umum untuk webcam eksternal USB)
+                    fallback_cap = self._open_hardware_camera(1)
+                    if fallback_cap is not None:
+                        self.cap = fallback_cap
+                        self.camera_source = 1
+                        self.camera_index = 1
+
+                if self.cap is None:
+                    print(f"[INFO] Kamera hardware ({self.camera_source}) tidak dapat dibuka / tidak terhubung.")
                     self.is_simulation = True
                     print(f"[CAMERA] Mengaktifkan feed CCTV Virtual Ruang Kelas ({len(self.cctv_images)} frame terdaftar).")
                 else:
-                    self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                    self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
                     self.is_simulation = False
-                    print(f"[CAMERA] Kamera hardware #{camera_index} aktif streaming!")
+                    print(f"[CAMERA] Kamera hardware ({self.camera_source}) aktif streaming!")
 
                 self.is_running = True
                 self.thread = threading.Thread(target=self._capture_loop, daemon=True)
@@ -229,6 +296,7 @@ class CameraManager:
                     continue
                 else:
                     fail_count = 0
+                    frame = cv2.resize(frame, (640, 480))
             else:
                 # Mode feed CCTV otomatis dari dataset
                 if self.cctv_images:
@@ -502,7 +570,13 @@ def login_dosen(req: LoginRequest):
     elif pwd in ["dosen123", "admin123"]:
         dosen_valid = True
         nama = f"Dosen Pengampu ({user})"
-        email = f"{user}@polije.ac.id"
+        email = f"{user}@polije.ac.id" if "@" not in user else user
+    elif "@" in user:
+        # Akun Firebase Dosen (seperti storedanskuy2@gmail.com) otomatis diizinkan membuat JWT token
+        dosen_valid = True
+        email = user
+        nama = user.split("@")[0].replace(".", " ").title()
+        nip = "198501012010121001"
 
     if not dosen_valid:
         raise HTTPException(
@@ -996,13 +1070,31 @@ iot_state = {
 }
 
 
+def get_optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    token_query: Optional[str] = Query(None, alias="token")
+) -> Optional[dict]:
+    raw_token = None
+    if credentials:
+        raw_token = credentials.credentials
+    elif token_query:
+        raw_token = token_query
+
+    if raw_token:
+        try:
+            return verify_token(raw_token)
+        except Exception:
+            pass
+    return None
+
+
 @app.get("/api/presensi", tags=["Presensi"])
-def get_presensi(current_user: dict = Depends(get_current_user)):
-    """Mengambil daftar presensi mahasiswa hari ini (Memerlukan JWT Token)."""
+def get_presensi(current_user: Optional[dict] = Depends(get_optional_user)):
+    """Mengambil daftar presensi mahasiswa hari ini (Bisa diakses publik atau dengan Bearer Token)."""
     hadir = sum(1 for m in data_presensi_mahasiswa if m["status"] == "Hadir")
     return {
         "status": "success",
-        "akses_oleh": current_user.get("email"),
+        "akses_oleh": current_user.get("email") if current_user else "Mobile Client",
         "total_mahasiswa": len(data_presensi_mahasiswa),
         "jumlah_hadir": hadir,
         "jumlah_absen": len(data_presensi_mahasiswa) - hadir,
@@ -1268,6 +1360,10 @@ def get_camera_status(current_user: dict = Depends(get_current_user)):
     return {
         "status": "success",
         "is_running": camera_manager.is_running,
+        "source": "CCTV LAB (Simulasi)" if camera_manager.is_simulation else f"WEBCAM ({camera_manager.camera_source})",
+        "is_simulation": camera_manager.is_simulation,
+        "camera_index": camera_manager.camera_index,
+        "camera_source": camera_manager.camera_source,
         "fps": round(camera_manager.fps, 1),
         "siswa_memperhatikan": camera_manager.count_wajah,
         "siswa_tertidur": camera_manager.count_tidur,
@@ -1276,13 +1372,30 @@ def get_camera_status(current_user: dict = Depends(get_current_user)):
 
 
 @app.post("/api/kamera/start", tags=["Kamera CCTV"])
-def start_camera(current_user: dict = Depends(get_current_user)):
-    """Mengaktifkan live feed kamera laptop / CCTV (Memerlukan JWT Token)."""
-    success = camera_manager.start()
+def start_camera(
+    camera_index: Optional[int] = Query(None, ge=0, description="Indeks webcam USB (0, 1, dst.)"),
+    camera_source: Optional[str] = Query(None, description="Indeks webcam ('1') atau URL stream RTSP/HTTP"),
+    force_restart: bool = Query(True, description="Muat ulang koneksi webcam meskipun stream sedang berjalan"),
+    current_user: dict = Depends(get_current_user)
+):
+    """Mengaktifkan atau memuat ulang live feed webcam laptop / eksternal / IP camera (Memerlukan JWT Token)."""
+    success = camera_manager.start(
+        camera_index=camera_index,
+        camera_source=camera_source,
+        force_restart=force_restart
+    )
     return {
         "status": "success" if success else "error",
         "is_running": camera_manager.is_running,
-        "pesan": "Kamera aktif" if success else "Gagal menyalakan kamera"
+        "source": "CCTV LAB (Simulasi)" if camera_manager.is_simulation else f"WEBCAM ({camera_manager.camera_source})",
+        "is_simulation": camera_manager.is_simulation,
+        "camera_index": camera_manager.camera_index,
+        "camera_source": camera_manager.camera_source,
+        "pesan": (
+            f"Kamera ({camera_manager.camera_source}) aktif"
+            if success and not camera_manager.is_simulation
+            else "Kamera tidak terdeteksi, menggunakan simulasi CCTV Lab"
+        )
     }
 
 
