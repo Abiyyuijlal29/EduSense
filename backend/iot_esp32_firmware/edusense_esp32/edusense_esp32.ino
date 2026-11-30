@@ -27,8 +27,8 @@
 // 1. KONFIGURASI WI-FI & SERVER / FIREBASE
 // ==========================================
 // Ganti dengan SSID dan Password Hotspot HP / Wi-Fi Anda
-const char* WIFI_SSID     = "ABIYYU";
-const char* WIFI_PASSWORD = "ABI291105";
+const char* WIFI_SSID     = "Adeliyeah";
+const char* WIFI_PASSWORD = "cengkuseng";
 
 // URL Firebase Realtime Database EduSense
 const char* FIREBASE_HOST = "https://classvision-iot-default-rtdb.asia-southeast1.firebasedatabase.app";
