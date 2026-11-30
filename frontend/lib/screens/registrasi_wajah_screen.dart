@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../services/api_service.dart';
 import '../services/firebase_service.dart';
+import '../services/presensi_service.dart';
 
 class RegistrasiWajahScreen extends StatefulWidget {
   const RegistrasiWajahScreen({super.key});
@@ -14,6 +19,46 @@ class _RegistrasiWajahScreenState extends State<RegistrasiWajahScreen> {
   bool _isCapturing = false;
   int _samplesCaptured = 0;
   String? _statusMessage;
+  Uint8List? _liveFrameBytes;
+  Timer? _frameTimer;
+  bool _fetchingFrame = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveFrame();
+    _frameTimer = Timer.periodic(
+      const Duration(milliseconds: 120),
+      (_) => _fetchLiveFrame(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _frameTimer?.cancel();
+    _nimController.dispose();
+    _namaController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchLiveFrame() async {
+    if (_fetchingFrame || !mounted) return;
+    _fetchingFrame = true;
+    try {
+      final res = await http
+          .get(
+            Uri.parse(ApiService().getCameraFrameUrl()),
+            headers: ApiService().authHeaders,
+          )
+          .timeout(const Duration(seconds: 2));
+      if (mounted && res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+        setState(() => _liveFrameBytes = res.bodyBytes);
+      }
+    } catch (_) {
+    } finally {
+      _fetchingFrame = false;
+    }
+  }
 
   void _startFaceCapture() async {
     final nim = _nimController.text.trim();
@@ -34,47 +79,97 @@ class _RegistrasiWajahScreenState extends State<RegistrasiWajahScreen> {
     setState(() {
       _isCapturing = true;
       _samplesCaptured = 0;
-      _statusMessage = 'Mengarahkan feed CCTV ke area wajah mahasiswa...';
+      _statusMessage = 'Mengambil 15 sampel wajah asli dari live camera...';
     });
 
-    // Simulasi pengambilan 15 sampel foto wajah dari CCTV
-    for (int i = 1; i <= 15; i++) {
-      await Future.delayed(const Duration(milliseconds: 250));
+    int berhasil = 0;
+    int percobaan = 0;
+    String? pesanGagalTerakhir;
+    const targetSampel = 15;
+    const maksPercobaan = 45;
+
+    // Ambil sampel hanya bila wajah benar-benar terdeteksi oleh backend
+    while (berhasil < targetSampel && percobaan < maksPercobaan) {
+      percobaan++;
+      final res = await ApiService().captureRegistrasiSampel(
+        nim: nim,
+        nama: nama,
+        index: berhasil + 1,
+      );
       if (!mounted) return;
+      final status = (res['status'] ?? '').toString();
+      if (status == 'success') {
+        berhasil++;
+        pesanGagalTerakhir = null;
+      } else {
+        pesanGagalTerakhir = (res['pesan'] ?? 'Gagal mengambil sampel.').toString();
+        // Kesalahan fatal: hentikan, tidak perlu mengulang
+        if (status == 'unreachable' || status == 'invalid_nim' || status == 'error') {
+          break;
+        }
+      }
       setState(() {
-        _samplesCaptured = i;
-        _statusMessage = 'Mengekstrak fitur wajah: sampel $i dari 15...';
+        _samplesCaptured = berhasil;
+        _statusMessage = pesanGagalTerakhir == null
+            ? 'Sampel wajah $berhasil dari $targetSampel tersimpan...'
+            : 'Sampel $berhasil/$targetSampel — $pesanGagalTerakhir';
       });
+      await Future.delayed(const Duration(milliseconds: 250));
     }
 
-    await Future.delayed(const Duration(milliseconds: 400));
     if (!mounted) return;
 
-    // [FIREBASE] simpan data registrasi ke node mahasiswa dan registrasi_wajah
-    final tersimpan = await FirebaseService().registrasiMahasiswa(
+    if (berhasil < 5) {
+      setState(() {
+        _isCapturing = false;
+        _statusMessage =
+            '❌ Registrasi belum disimpan. Hanya $berhasil sampel wajah valid (minimal 5).\n${pesanGagalTerakhir ?? ''}';
+      });
+      return;
+    }
+
+    setState(() => _statusMessage = 'Membangun database wajah AI untuk $nama...');
+    final fin = await ApiService().captureRegistrasiSampel(
       nim: nim,
       nama: nama,
-      jumlahSampel: 15,
+      index: 1,
+      finalize: true,
     );
     if (!mounted) return;
 
-    final pesanSukses =
-        '✅ Sukses! 15 sampel wajah untuk $nama ($nim) berhasil disimpan ke folder dataset_absensi.';
+    final finOk = (fin['status'] ?? '') == 'success';
+
+    // [FIREBASE] simpan data registrasi + masukkan ke roster presensi hari ini
+    final tersimpan = await FirebaseService().registrasiMahasiswa(
+      nim: nim,
+      nama: nama,
+      jumlahSampel: berhasil,
+    );
+    await PresensiService().registerNewStudent(nim: nim, nama: nama);
+    if (!mounted) return;
+
+    final pesan = StringBuffer(
+      finOk
+          ? '✅ $nama ($nim) terdaftar: $berhasil sampel wajah dari kamera & database AI diperbarui.'
+          : '⚠️ ${fin['pesan'] ?? 'Database wajah belum diperbarui.'}',
+    );
+    if (!tersimpan) {
+      pesan.write(
+          '\n⚠️ Firebase belum menyimpan data (pastikan login dengan email dosen & NIM hanya huruf/angka).');
+    }
 
     setState(() {
       _isCapturing = false;
-      _statusMessage = tersimpan
-          ? pesanSukses
-          : '$pesanSukses\n⚠️ Data belum tersimpan ke Firebase (periksa login, koneksi, atau format NIM).';
+      _statusMessage = pesan.toString();
     });
+
+    if (!finOk && !tersimpan) return;
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Registrasi Wajah Berhasil'),
-        content: Text(
-          'Data wajah $nama ($nim) telah berhasil didaftarkan ke sistem EduSense.\n\nEmbedding wajah kini aktif untuk verifikasi presensi otomatis di CCTV.',
-        ),
+        title: Text(finOk ? 'Registrasi Berhasil' : 'Registrasi Sebagian Berhasil'),
+        content: Text(pesan.toString()),
         actions: [
           ElevatedButton(
             onPressed: () {
@@ -127,29 +222,38 @@ class _RegistrasiWajahScreenState extends State<RegistrasiWajahScreen> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Container(
-                    color: const Color(0xFF0F172A),
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.camera_alt_outlined,
-                            size: 44,
-                            color: Colors.white.withValues(alpha: 0.4),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Kamera CCTV Ruang Kelas (RTSP Port 554)',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
-                              fontSize: 12,
+                  if (_liveFrameBytes != null)
+                    Positioned.fill(
+                      child: Image.memory(
+                        _liveFrameBytes!,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                      ),
+                    )
+                  else
+                    Container(
+                      color: const Color(0xFF0F172A),
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.camera_alt_outlined,
+                              size: 44,
+                              color: Colors.white.withValues(alpha: 0.4),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            Text(
+                              'Menghubungkan Live Camera (${ApiService().baseUrl})...',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.6),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                   // Reticle / Face Target Box
                   Container(
                     width: 130,

@@ -59,6 +59,8 @@ class PresensiService {
       _studentCache.values.toList();
 
   bool _isListening = false;
+  bool _isResetting = false;
+  int _lastResetEpochMs = 0;
   Timer? _sleepTicker;
 
   void init() {
@@ -83,6 +85,7 @@ class PresensiService {
     try {
       final ref = db.ref('presensi/$_todayKey/mahasiswa');
       ref.onValue.listen((event) async {
+        if (_isResetting) return;
         if (!event.snapshot.exists || event.snapshot.value == null) {
           await _seedInitialFirebaseData();
           return;
@@ -91,17 +94,41 @@ class PresensiService {
         final raw = event.snapshot.value;
         if (raw is Map) {
           final Map<String, MahasiswaPresensi> updated = {};
+          bool foundLegacyDummy = false;
           for (var entry in raw.entries) {
             final val = entry.value;
             if (val is Map) {
               final studentMap = Map<String, dynamic>.from(val);
               final student = MahasiswaPresensi.fromJson(studentMap);
-              updated[student.nim] = student;
+              // Deteksi sisa data dummy lama (foto unsplash) di Firebase -> bersihkan ke Alpha
+              if (student.lastCaptureUrl != null &&
+                  student.lastCaptureUrl!.contains('images.unsplash.com')) {
+                foundLegacyDummy = true;
+                final cleaned = MahasiswaPresensi(
+                  nim: student.nim,
+                  nama: student.nama,
+                  jamKehadiran: '-',
+                  jamKejadianTerakhir: '-',
+                  status: 'Alpha',
+                  aktivitasTerakhir: 'Menunggu Deteksi Kamera',
+                  lastCaptureUrl: null,
+                  totalTidurMenitHariIni: 0,
+                  lastReportDate: _todayKey,
+                );
+                updated[cleaned.nim] = cleaned;
+              } else {
+                updated[student.nim] = student;
+              }
             }
           }
           _studentCache.clear();
           _studentCache.addAll(updated);
           _notifyListeners();
+          if (foundLegacyDummy) {
+            for (final m in updated.values) {
+              await _syncStudentToFirebase(m);
+            }
+          }
         }
       }, onError: (e) {
         debugPrint('[PresensiService] onValue error: $e');
@@ -223,26 +250,62 @@ class PresensiService {
     _notifyListeners();
   }
 
-  /// Reset sesi presensi hari ini: bersihkan data lama/dummy di Firebase dan kembalikan semua mahasiswa ke Alpha.
-  Future<void> resetTodaySession() async {
-    final roster = await _loadRegisteredRosterAlpha();
-    _studentCache.clear();
-    for (final m in roster) {
-      _studentCache[m.nim] = m;
-    }
+  /// Mendaftarkan mahasiswa baru ke roster presensi hari ini (status awal Alpha)
+  /// sehingga langsung muncul di halaman Presensi dan tersimpan di Firebase.
+  Future<void> registerNewStudent({
+    required String nim,
+    required String nama,
+  }) async {
+    final existing = _studentCache[nim];
+    final student = existing ??
+        MahasiswaPresensi(
+          nim: nim,
+          nama: nama,
+          jamKehadiran: '-',
+          jamKejadianTerakhir: '-',
+          status: 'Alpha',
+          aktivitasTerakhir: 'Menunggu Deteksi Kamera',
+          lastCaptureUrl: null,
+          totalTidurMenitHariIni: 0,
+          lastReportDate: _todayKey,
+        );
+    final updated = existing != null ? existing.copyWith(nama: nama) : student;
+    _studentCache[nim] = updated;
     _notifyListeners();
+    await _syncStudentToFirebase(updated);
+  }
 
-    final db = _db;
-    if (db != null) {
-      try {
-        final Map<String, dynamic> payload = {};
-        for (final m in roster) {
-          payload[m.nim] = m.toJson();
-        }
-        await db.ref('presensi/$_todayKey/mahasiswa').set(payload).timeout(_timeout);
-      } catch (e) {
-        debugPrint('[PresensiService] resetTodaySession Firebase error: $e');
+  /// Reset sesi presensi hari ini: bersihkan data lama/bukti awal di Firebase dan kembalikan semua mahasiswa ke Alpha.
+  Future<void> resetTodaySession() async {
+    _isResetting = true;
+    _lastResetEpochMs = DateTime.now().millisecondsSinceEpoch;
+    try {
+      final roster = await _loadRegisteredRosterAlpha();
+      _studentCache.clear();
+      for (final m in roster) {
+        _studentCache[m.nim] = m;
       }
+      _notifyListeners();
+
+      final db = _db;
+      if (db != null) {
+        try {
+          final Map<String, dynamic> payload = {};
+          for (final m in roster) {
+            payload[m.nim] = m.toJson();
+          }
+          await db.ref('presensi/$_todayKey/mahasiswa').set(payload).timeout(_timeout);
+          // Hapus juga riwayat bukti presensi awal dari sesi sebelumnya agar tidak muncul kembali
+          await db.ref('riwayat_presensi').remove().timeout(_timeout);
+        } catch (e) {
+          debugPrint('[PresensiService] resetTodaySession Firebase error: $e');
+        }
+      }
+      // Tahan kunci reset 1.5 detik agar respon polling lama yang masih di jalan diabaikan
+      await Future.delayed(const Duration(milliseconds: 1500));
+    } finally {
+      _lastResetEpochMs = DateTime.now().millisecondsSinceEpoch;
+      _isResetting = false;
     }
   }
 
@@ -254,9 +317,11 @@ class PresensiService {
     List<Map<String, dynamic>> backendStudents,
   ) async {
     final List<Map<String, dynamic>> pendingManualConfirmations = [];
+    if (_isResetting) return pendingManualConfirmations;
     bool changed = false;
 
     for (final raw in backendStudents) {
+      if (_isResetting) break;
       final nim = (raw['nim'] ?? '').toString().trim();
       if (nim.isEmpty) continue;
 
@@ -265,9 +330,30 @@ class PresensiService {
 
       // Pastikan mahasiswa baru dari database wajah backend otomatis muncul
       if (existing == null) {
-        _studentCache[nim] = incoming;
-        await _syncStudentToFirebase(incoming);
+        final cleanNew = incoming.isAlpha
+            ? incoming
+            : incoming.copyWith(
+                status: 'Alpha',
+                jamKehadiran: '-',
+                jamKejadianTerakhir: '-',
+                aktivitasTerakhir: 'Menunggu Deteksi Kamera',
+                lastCaptureUrl: null,
+                riwayat: const [],
+              );
+        _studentCache[nim] = cleanNew;
+        await _syncStudentToFirebase(cleanNew);
         changed = true;
+        continue;
+      }
+
+      // Abaikan data deteksi dari backend yang berasal dari SEBELUM tombol Reset Sesi ditekan
+      final double detEpochSec = (raw['detected_at_epoch'] is num)
+          ? (raw['detected_at_epoch'] as num).toDouble()
+          : 0.0;
+      final int detEpochMs = (detEpochSec * 1000).round();
+      if (!incoming.isAlpha &&
+          _lastResetEpochMs > 0 &&
+          (detEpochMs <= _lastResetEpochMs)) {
         continue;
       }
 

@@ -13,10 +13,10 @@ class ApiService {
   factory ApiService() => _instance;
   ApiService._internal();
 
-  // URL default: localhost untuk Flutter Web / Laptop, dapat diubah dari menu pengaturan server untuk HP beda jaringan
+  // URL default: localhost untuk Flutter Web / Laptop, dan IP Wi-Fi laptop untuk HP di jaringan yang sama
   String baseUrl = kIsWeb
       ? 'http://127.0.0.1:8000'
-      : 'http://192.168.1.6:8000';
+      : 'http://10.10.180.237:8000';
 
   UserDosen? currentUser;
   String? authToken; // Menyimpan JWT Access Token setelah login
@@ -374,6 +374,43 @@ class ApiService {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Ambil 1 sampel wajah (finalize=false) atau bangun database & daftarkan (finalize=true).
+  /// Mengembalikan map berisi 'status' dan 'pesan' dari backend.
+  Future<Map<String, dynamic>> captureRegistrasiSampel({
+    required String nim,
+    required String nama,
+    required int index,
+    bool finalize = false,
+  }) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/presensi/registrasi-sampel').replace(
+        queryParameters: {
+          'nim': nim,
+          'nama': nama,
+          'index': index.toString(),
+          'finalize': finalize.toString(),
+        },
+      );
+      final res = await http
+          .post(uri, headers: authHeaders)
+          .timeout(Duration(seconds: finalize ? 120 : 8));
+      final body = jsonDecode(res.body);
+      if (res.statusCode == 200 && body is Map<String, dynamic>) {
+        return body;
+      }
+      return {
+        'status': 'error',
+        'pesan': (body is Map ? body['detail'] : null)?.toString() ??
+            'Server menolak permintaan (${res.statusCode}).',
+      };
+    } catch (_) {
+      return {
+        'status': 'unreachable',
+        'pesan': 'Server kamera AI tidak terjangkau di $baseUrl. Pastikan backend FastAPI berjalan.',
+      };
     }
   }
 

@@ -804,10 +804,20 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
           consecutiveErrors++;
         }
 
-        if (consecutiveErrors >= 5) {
-          throw StateError(
-            'Koneksi frame kamera terputus setelah 5x percobaan.',
-          );
+        if (consecutiveErrors >= 12) {
+          if (mounted) {
+            setState(() {
+              _hasFeedError = true;
+              _feedErrorMessage =
+                  'Menunggu stream kamera dari ${ApiService().baseUrl}...';
+            });
+          }
+          // Auto-retry perlahan setiap 2 detik agar langsung tersambung begitu server menyala
+          await Future<void>.delayed(const Duration(seconds: 2));
+          if (!mounted || !widget.isOnline) break;
+          consecutiveErrors = 0;
+          setState(() => _hasFeedError = false);
+          continue;
         }
 
         await Future<void>.delayed(

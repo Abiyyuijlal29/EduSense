@@ -59,8 +59,9 @@ YOLO_IMGSZ = int(os.getenv("YOLO_IMGSZ", "640" if USE_CUDA else "320"))
 GPU_NAME = torch.cuda.get_device_name(0) if USE_CUDA and torch is not None else "CPU"
 COMPUTE_LABEL = f"CUDA FP16 ({GPU_NAME})" if USE_FP16 else (f"CUDA ({GPU_NAME})" if USE_CUDA else "CPU")
 
+# Biarkan cudnn.benchmark=False pada Windows + PyTorch cu128 agar F.conv2d di worker thread tidak stalling
 if USE_CUDA and torch is not None:
-    torch.backends.cudnn.benchmark = True
+    torch.backends.cudnn.benchmark = False
 
 _yolo_predict_kwargs = {"device": INFERENCE_DEVICE, "imgsz": YOLO_IMGSZ, "verbose": False}
 if USE_FP16:
