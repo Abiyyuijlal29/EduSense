@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../models/mahasiswa.dart';
+import '../services/api_service.dart';
 import '../services/presensi_service.dart';
 import '../widgets/student_card.dart';
 import '../widgets/upload_evidence_sheet.dart';
@@ -16,6 +19,7 @@ class PresensiScreen extends StatefulWidget {
 
 class _PresensiScreenState extends State<PresensiScreen> {
   final PresensiService _presensiService = PresensiService();
+  final ApiService _apiService = ApiService();
   final TextEditingController _searchController = TextEditingController();
 
   List<MahasiswaPresensi> _students = [];
@@ -23,17 +27,31 @@ class _PresensiScreenState extends State<PresensiScreen> {
   bool _isLoading = true;
   StreamSubscription<List<MahasiswaPresensi>>? _subscription;
 
+  // State Real-Time Kamera AI & Sinkronisasi Backend -> Firebase
+  Timer? _backendSyncTimer;
+  Timer? _liveFrameTimer;
+  bool _isCameraOnline = false;
+  bool _isCudaActive = false;
+  bool _isSimulationMode = false;
+  bool _isScanningFace = false;
+  bool _showLiveCamera = true;
+  double _cameraFps = 0.0;
+  Map<String, dynamic>? _lastRecognized;
+  Uint8List? _liveFrameBytes;
+  bool _fetchingFrame = false;
+  final Set<String> _promptedManualNims = {};
+
   @override
   void initState() {
     super.initState();
     _presensiService.init();
 
-    // Dapatkan data awal dari cache atau Firebase
+    // Muat data real-time dari Firebase RTDB (tanpa dummy)
     _students = _presensiService.currentStudents;
     _filteredStudents = _filterStudents(_students);
     _isLoading = _students.isEmpty;
 
-    // Stream listener real-time tersambung ke Firebase (Poin B & H)
+    // Stream listener real-time tersambung langsung ke Firebase
     _subscription = _presensiService.studentsStream.listen((data) {
       if (!mounted) return;
       setState(() {
@@ -44,10 +62,30 @@ class _PresensiScreenState extends State<PresensiScreen> {
     });
 
     _searchController.addListener(_onSearchChanged);
+
+    // Jalankan sinkronisasi otomatis hasil deteksi wajah asli kamera AI -> Firebase
+    _syncFromCameraBackend();
+    _backendSyncTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _syncFromCameraBackend(),
+    );
+
+    // Jalankan polling frame live webcam yang mulus (~10 FPS) ketika panel kamera dibuka
+    _fetchLiveCameraFrame();
+    _liveFrameTimer = Timer.periodic(
+      const Duration(milliseconds: 100),
+      (_) {
+        if (_showLiveCamera) {
+          _fetchLiveCameraFrame();
+        }
+      },
+    );
   }
 
   @override
   void dispose() {
+    _backendSyncTimer?.cancel();
+    _liveFrameTimer?.cancel();
     _subscription?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -69,78 +107,308 @@ class _PresensiScreenState extends State<PresensiScreen> {
     }).toList();
   }
 
-  // ===========================================================================
-  // PENANGANAN KONFIRMASI OVERRIDE SISTEM VS DOSEN (POIN H)
-  // ===========================================================================
-  Future<void> _handleSimulateDetection(String nim, {bool isLate = false}) async {
-    final student = _students.firstWhere((s) => s.nim == nim,
-        orElse: () => _students.first);
+  /// Menarik hasil pengenalan wajah asli dari Backend Kamera AI (GPU CUDA + MobileFaceNet)
+  /// dan langsung menyinkronkannya ke Firebase RTDB secara real-time.
+  Future<void> _syncFromCameraBackend() async {
+    final res = await _apiService.getPresensiBackendRaw();
+    if (!mounted) return;
 
-    final capturedAt = isLate
-        ? DateTime.now().subtract(const Duration(minutes: 5)) // Terlambat
-        : DateTime.now();
-
-    // Jika mahasiswa sebelumnya berstatus Sakit/Izin (Manual Override),
-    // minta konfirmasi dosen terlebih dahulu (Poin H)
-    if (student.isManualOverride) {
-      final bool? confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.help_outline_rounded, color: Color(0xFFF59E0B)),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Konfirmasi Kehadiran',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'Mahasiswa ${student.nama} (${student.nim}) sebelumnya berstatus ${student.status}.\n\n'
-            'Sistem AI kamera mendeteksi wajah di kelas. Apakah Anda ingin memperbarui statusnya menjadi ${isLate ? "Terlambat" : "Hadir"}?',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Pertahankan Status'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1E3A8A),
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Perbarui ke Hadir'),
-            ),
-          ],
-        ),
-      );
-
-      if (confirm != true) return;
+    if (res == null) {
+      if (_isCameraOnline) {
+        setState(() => _isCameraOnline = false);
+      }
+      return;
     }
 
-    await _presensiService.handleAutomaticPresence(
-      studentId: nim,
-      capturedAt: capturedAt,
-      imageUrl:
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-      forceOverrideIfManual: true,
-    );
+    final camStatus = await _apiService.getCameraStatus();
+    if (!mounted) return;
 
-    if (mounted) {
+    final rawList = res['daftar_mahasiswa'];
+    final List<Map<String, dynamic>> backendStudents = rawList is List
+        ? rawList
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : [];
+
+    setState(() {
+      _isCameraOnline = (camStatus['camera_connected'] == true) ||
+          (res['camera_running'] == true);
+      _isCudaActive = (res['cuda_active'] == true) ||
+          (camStatus['cuda_active'] == true);
+      _isSimulationMode = (camStatus['camera_connected'] == false) ||
+          (res['is_simulation'] == true);
+      _cameraFps = (camStatus['fps'] is num)
+          ? (camStatus['fps'] as num).toDouble()
+          : _cameraFps;
+      _lastRecognized = res['last_recognized'] is Map
+          ? Map<String, dynamic>.from(res['last_recognized'] as Map)
+          : null;
+    });
+
+    if (backendStudents.isNotEmpty) {
+      final pendingOverrides =
+          await _presensiService.syncFromBackendCameraDetections(backendStudents);
+      if (!mounted) return;
+
+      for (final item in pendingOverrides) {
+        final student = item['student'] as MahasiswaPresensi;
+        final det = item['detection'] as Map<String, dynamic>;
+        if (!_promptedManualNims.contains(student.nim)) {
+          _promptedManualNims.add(student.nim);
+          await _confirmManualOverrideFromCamera(student, det);
+        }
+      }
+    }
+  }
+
+  /// Mengambil frame live terbaru dari kamera CCTV/Webcam backend untuk pratinjau langsung
+  Future<void> _fetchLiveCameraFrame() async {
+    if (_fetchingFrame || !mounted) return;
+    _fetchingFrame = true;
+    try {
+      final res = await http
+          .get(
+            Uri.parse(_apiService.getCameraFrameUrl()),
+            headers: _apiService.authHeaders,
+          )
+          .timeout(const Duration(seconds: 2));
+      if (mounted && res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+        setState(() {
+          _liveFrameBytes = res.bodyBytes;
+          _isCameraOnline = true;
+        });
+      }
+    } catch (_) {
+      // Tetap silent jika backend lokal sedang tidak menyala
+    } finally {
+      _fetchingFrame = false;
+    }
+  }
+
+  /// Memicu pemindaian wajah asli saat ini juga dari kamera aktif -> Firebase RTDB
+  Future<void> _handleScanFaceNow() async {
+    if (_isScanningFace) return;
+    setState(() => _isScanningFace = true);
+
+    final result = await _apiService.scanPresensiKamera();
+    if (!mounted) return;
+    setState(() => _isScanningFace = false);
+
+    final status = (result['status'] ?? '').toString();
+    final pesan = (result['pesan'] ?? 'Pemindaian selesai.').toString();
+
+    if (status == 'success' && result['mahasiswa'] is Map) {
+      final mhsMap = Map<String, dynamic>.from(result['mahasiswa'] as Map);
+      await _presensiService.syncFromBackendCameraDetections([mhsMap]);
+      if (!mounted) return;
+
+      final sim = result['metrik_kemiripan'] is Map
+          ? (result['metrik_kemiripan']['cosine_similarity'] ?? 0)
+          : 0;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Presensi ${student.nama} otomatis terdeteksi & diperbarui.'),
+          content: Text('$pesan (Kemiripan: $sim)'),
           backgroundColor: const Color(0xFF10B981),
           behavior: SnackBarBehavior.floating,
         ),
       );
+      _fetchLiveCameraFrame();
+    } else if (status == 'unrecognized') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(pesan),
+          backgroundColor: const Color(0xFFF59E0B),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(pesan),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
+  }
+
+  /// Konfirmasi dosen bila mahasiswa sebelumnya berstatus manual (Sakit/Izin) namun wajahnya
+  /// terdeteksi asli oleh kamera AI (Prompt H)
+  Future<void> _confirmManualOverrideFromCamera(
+    MahasiswaPresensi student,
+    Map<String, dynamic> detection,
+  ) async {
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.help_outline_rounded, color: Color(0xFFF59E0B)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Konfirmasi Kehadiran Wajah Asli',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Mahasiswa ${student.nama} (${student.nim}) sebelumnya berstatus ${student.status}.\n\n'
+          'Kamera AI mendeteksi wajah asli di kelas pada ${detection['jam'] ?? 'saat ini'}. '
+          'Apakah Anda ingin memperbarui statusnya menjadi Hadir?',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Pertahankan Status'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E3A8A),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Perbarui ke Hadir'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      final captureUrl = (detection['capture_url'] ?? '').toString();
+      await _presensiService.handleAutomaticPresence(
+        studentId: student.nim,
+        capturedAt: DateTime.now(),
+        imageUrl: captureUrl,
+        forceOverrideIfManual: true,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Status ${student.nama} diperbarui menjadi Hadir.'),
+            backgroundColor: const Color(0xFF10B981),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Reset sesi hari ini agar bersih dari data lama/dummy -> semua mahasiswa jadi Alpha
+  Future<void> _handleResetSession() async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.restart_alt_rounded, color: Color(0xFFDC2626)),
+            SizedBox(width: 8),
+            Text(
+              'Reset Sesi Presensi?',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Semua status kehadiran mahasiswa hari ini di Firebase dan server kamera akan dikembalikan ke Alpha (belum terdeteksi) untuk memulai sesi presensi real-time baru.',
+          style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Reset ke Alpha'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok != true) return;
+    _promptedManualNims.clear();
+    await _presensiService.resetTodaySession();
+    await _apiService.resetPresensiBackend();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Sesi presensi hari ini direset. Arahkan wajah ke kamera untuk presensi real-time.',
+          ),
+          backgroundColor: Color(0xFF1E3A8A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _showServerUrlDialog() {
+    final controller = TextEditingController(text: _apiService.baseUrl);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'URL Server Kamera AI',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Masukkan alamat FastAPI laptop (contoh: http://127.0.0.1:8000 untuk Chrome, atau http://192.168.x.x:8000 untuk HP di Wi-Fi sama):',
+              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: controller,
+              decoration: InputDecoration(
+                hintText: 'http://127.0.0.1:8000',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              _apiService.updateBaseUrl(controller.text);
+              Navigator.pop(ctx);
+              _syncFromCameraBackend();
+              _fetchLiveCameraFrame();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Server kamera diatur ke ${_apiService.baseUrl}'),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E3A8A),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _openUploadSheet(MahasiswaPresensi student, String status) async {
@@ -150,7 +418,7 @@ class _PresensiScreenState extends State<PresensiScreen> {
       targetStatus: status,
     );
     if (res == true && mounted) {
-      // Data sudah otomatis sinkron via listener Firebase
+      // Data otomatis sinkron via listener Firebase RTDB
     }
   }
 
@@ -177,7 +445,7 @@ class _PresensiScreenState extends State<PresensiScreen> {
       backgroundColor: const Color(0xFFF4F6F9),
       appBar: AppBar(
         title: const Text(
-          'Presensi & Profil Mahasiswa',
+          'Presensi Wajah Real-Time',
           style: TextStyle(
             color: Color(0xFF1E293B),
             fontSize: 18,
@@ -188,19 +456,21 @@ class _PresensiScreenState extends State<PresensiScreen> {
         elevation: 0.5,
         actions: [
           IconButton(
+            icon: const Icon(Icons.settings_ethernet_rounded, color: Color(0xFF475569)),
+            tooltip: 'Atur URL Server Kamera AI',
+            onPressed: _showServerUrlDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.restart_alt_rounded, color: Color(0xFFDC2626)),
+            tooltip: 'Reset Sesi Hari Ini (Alpha)',
+            onPressed: _handleResetSession,
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Color(0xFF1E3A8A)),
             tooltip: 'Sinkronisasi Ulang',
             onPressed: () {
-              setState(() => _isLoading = true);
-              Future.delayed(const Duration(milliseconds: 400), () {
-                if (mounted) {
-                  setState(() {
-                    _students = _presensiService.currentStudents;
-                    _filteredStudents = _filterStudents(_students);
-                    _isLoading = false;
-                  });
-                }
-              });
+              _syncFromCameraBackend();
+              _fetchLiveCameraFrame();
             },
           ),
         ],
@@ -223,10 +493,8 @@ class _PresensiScreenState extends State<PresensiScreen> {
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: () async {
-                setState(() {
-                  _students = _presensiService.currentStudents;
-                  _filteredStudents = _filterStudents(_students);
-                });
+                await _syncFromCameraBackend();
+                await _fetchLiveCameraFrame();
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
@@ -234,7 +502,7 @@ class _PresensiScreenState extends State<PresensiScreen> {
                   children: [
                     // Kartu Statistik Ringkasan Presensi
                     Container(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           colors: [Color(0xFF1E3A8A), Color(0xFF2563EB)],
@@ -256,22 +524,22 @@ class _PresensiScreenState extends State<PresensiScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
                             children: [
                               _buildStatItem('Terdaftar', '$totalTerdaftar Mhs'),
-                              Container(width: 1, height: 32, color: Colors.white24),
+                              Container(width: 1, height: 28, color: Colors.white24),
                               _buildStatItem('Hadir', '$totalHadir Mhs'),
-                              Container(width: 1, height: 32, color: Colors.white24),
+                              Container(width: 1, height: 28, color: Colors.white24),
                               _buildStatItem('Terlambat', '$totalTerlambat Mhs'),
                             ],
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           const Divider(height: 1, color: Colors.white24),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
                             children: [
                               _buildStatItem('Sakit/Izin', '${totalSakit + totalIzin} Mhs'),
-                              Container(width: 1, height: 28, color: Colors.white24),
+                              Container(width: 1, height: 24, color: Colors.white24),
                               _buildStatItem('Alpha', '$totalAlpha Mhs'),
-                              Container(width: 1, height: 28, color: Colors.white24),
+                              Container(width: 1, height: 24, color: Colors.white24),
                               _buildStatItem('Tertidur', '$totalTertidur Mhs',
                                   isAlert: totalTertidur > 0),
                             ],
@@ -279,7 +547,11 @@ class _PresensiScreenState extends State<PresensiScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+
+                    // Panel Kamera AI Real-Time (Wajah Asli -> Firebase RTDB)
+                    _buildLiveCameraAttendancePanel(),
+                    const SizedBox(height: 10),
 
                     // Kotak Pencarian Real-time
                     TextField(
@@ -302,101 +574,17 @@ class _PresensiScreenState extends State<PresensiScreen> {
                           borderSide: BorderSide.none,
                         ),
                         contentPadding: const EdgeInsets.symmetric(
-                            vertical: 12, horizontal: 16),
+                            vertical: 11, horizontal: 16),
                       ),
                     ),
                     const SizedBox(height: 8),
 
-                    // Simulation Bar untuk Pengujian Alur C, D, F
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          const Text(
-                            'Simulasi Event:',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          _buildSimButton(
-                            '✅ Kamera Hadir',
-                            () {
-                              final alpha = _students.firstWhere(
-                                (s) => s.isAlpha,
-                                orElse: () => _students.first,
-                              );
-                              _handleSimulateDetection(alpha.nim, isLate: false);
-                            },
-                          ),
-                          const SizedBox(width: 6),
-                          _buildSimButton(
-                            '⚠️ Kamera Terlambat',
-                            () {
-                              final student = _students.firstWhere(
-                                (s) => s.nim == 'E41242065' || s.isAlpha,
-                                orElse: () => _students.last,
-                              );
-                              _handleSimulateDetection(student.nim, isLate: true);
-                            },
-                          ),
-                          const SizedBox(width: 6),
-                          _buildSimButton(
-                            '😴 Valid Tidur 10m',
-                            () async {
-                              final student = _students.firstWhere(
-                                (s) => s.isHadir || s.isTerlambat,
-                                orElse: () => _students.first,
-                              );
-                              await _presensiService.recordSleepEvent(
-                                studentId: student.nim,
-                                imageUrl:
-                                    'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=400&q=80',
-                                durationMinutes: 10,
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'Valid Tidur 10m tercatat untuk ${student.nama}. Card berubah merah.'),
-                                  backgroundColor: const Color(0xFFDC2626),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            },
-                          ),
-                          const SizedBox(width: 6),
-                          _buildSimButton(
-                            '☀️ Bangun',
-                            () async {
-                              final tidur = _students.firstWhere(
-                                (s) => s.isTertidur,
-                                orElse: () => _students.first,
-                              );
-                              await _presensiService.recordWakeUpEvent(
-                                  studentId: tidur.nim);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'Mahasiswa ${tidur.nama} telah bangun. Card kembali normal.'),
-                                  backgroundColor: const Color(0xFF10B981),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Daftar Card Mahasiswa
+                    // Daftar Card Mahasiswa (Terhubung Real-Time ke Firebase RTDB)
                     Expanded(
                       child: _filteredStudents.isEmpty
                           ? const Center(
                               child: Text(
-                                'Tidak ada mahasiswa yang sesuai dengan pencarian.',
+                                'Belum ada data mahasiswa yang sesuai pencarian.',
                                 style: TextStyle(
                                   color: Color(0xFF94A3B8),
                                   fontSize: 13,
@@ -404,6 +592,7 @@ class _PresensiScreenState extends State<PresensiScreen> {
                               ),
                             )
                           : ListView.builder(
+                              padding: const EdgeInsets.only(bottom: 72),
                               itemCount: _filteredStudents.length,
                               itemBuilder: (context, index) {
                                 final student = _filteredStudents[index];
@@ -426,6 +615,286 @@ class _PresensiScreenState extends State<PresensiScreen> {
     );
   }
 
+  Widget _buildLiveCameraAttendancePanel() {
+    final statusColor = _isCameraOnline
+        ? (_isSimulationMode ? const Color(0xFFF59E0B) : const Color(0xFF10B981))
+        : const Color(0xFF94A3B8);
+
+    final statusLabel = !_isCameraOnline
+        ? 'Kamera Backend Offline'
+        : (_isSimulationMode
+            ? 'Kamera Hardware Tidak Terdeteksi'
+            : 'Kamera AI Live Aktif (${_cameraFps.toStringAsFixed(0)} FPS)');
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: _isCameraOnline
+              ? const Color(0xFFBFDBFE)
+              : const Color(0xFFE2E8F0),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Baris Status & Tombol Aksi
+          Row(
+            children: [
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: statusColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            statusLabel,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1E293B),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (_isCudaActive) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDCFCE7),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'CUDA',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF15803D),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (_lastRecognized != null)
+                      Text(
+                        'Terakhir dikenali: ${_lastRecognized!['nama']} • ${_lastRecognized!['jam']}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF059669),
+                          fontWeight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    else
+                      const Text(
+                        'Otomatis mengenali wajah asli & sinkron ke Firebase RTDB',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF64748B),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Tombol Pilih Kamera (Cam 1 Eksternal / Cam 0 Laptop)
+              PopupMenuButton<int>(
+                tooltip: 'Pilih Kamera (Eksternal / Laptop)',
+                onSelected: (idx) async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final res = await _apiService.startCamera(cameraIndex: idx == -1 ? null : idx);
+                  if (!mounted) return;
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text((res['pesan'] ?? 'Mengalihkan kamera...').toString()),
+                      backgroundColor: res['camera_connected'] == true
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFFF59E0B),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                  _syncFromCameraBackend();
+                  _fetchLiveCameraFrame();
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 1, child: Text('Webcam Eksternal (Index 1)')),
+                  PopupMenuItem(value: 0, child: Text('Webcam Laptop (Index 0)')),
+                  PopupMenuItem(value: 2, child: Text('Webcam USB Lain (Index 2)')),
+                  PopupMenuItem(value: -1, child: Text('Deteksi Otomatis')),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.cameraswitch_rounded,
+                    size: 18,
+                    color: Color(0xFF1E3A8A),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Tombol Tampilkan / Sembunyikan Live Camera
+              InkWell(
+                onTap: () {
+                  setState(() => _showLiveCamera = !_showLiveCamera);
+                  if (_showLiveCamera) _fetchLiveCameraFrame();
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    _showLiveCamera
+                        ? Icons.videocam_rounded
+                        : Icons.videocam_off_rounded,
+                    size: 18,
+                    color: const Color(0xFF1E3A8A),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Tombol Pindai Wajah Asli Sekarang
+              ElevatedButton.icon(
+                onPressed: _isScanningFace ? null : _handleScanFaceNow,
+                icon: _isScanningFace
+                    ? const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.face_retouching_natural_rounded, size: 15),
+                label: Text(
+                  _isScanningFace ? 'Memindai...' : 'Pindai',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E3A8A),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // Pratinjau Live Kamera Asli
+          if (_showLiveCamera) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                height: 165,
+                color: const Color(0xFF0F172A),
+                child: _liveFrameBytes != null
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.memory(
+                            _liveFrameBytes!,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                          ),
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.65),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.fiber_manual_record,
+                                      color: Color(0xFFEF4444), size: 9),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'LIVE FACE SCAN',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14.0),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.videocam_off_outlined,
+                                  color: Colors.white54, size: 30),
+                              const SizedBox(height: 6),
+                              const Text(
+                                'Menunggu feed kamera dari Backend FastAPI...',
+                                style: TextStyle(
+                                    color: Colors.white70, fontSize: 11.5),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Server: ${_apiService.baseUrl}',
+                                style: const TextStyle(
+                                    color: Colors.white38, fontSize: 10),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatItem(String label, String value, {bool isAlert = false}) {
     return Column(
       children: [
@@ -433,7 +902,7 @@ class _PresensiScreenState extends State<PresensiScreen> {
           value,
           style: TextStyle(
             color: isAlert ? const Color(0xFFFCA5A5) : Colors.white,
-            fontSize: 14,
+            fontSize: 13.5,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -446,18 +915,6 @@ class _PresensiScreenState extends State<PresensiScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildSimButton(String label, VoidCallback onPressed) {
-    return ActionChip(
-      label: Text(label),
-      labelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: Color(0xFFCBD5E1)),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-      visualDensity: VisualDensity.compact,
-      onPressed: onPressed,
     );
   }
 }

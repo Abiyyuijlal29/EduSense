@@ -38,8 +38,34 @@ if not os.path.exists(os.path.dirname(SAVE_DIR)):
 os.makedirs(SAVE_DIR, exist_ok=True)
 
 # -------------------------------------------------------------
-# 1. INISIALISASI MODEL AI (MURNI YOLOV8)
+# 1. INISIALISASI MODEL AI (MURNI YOLOV8 + AKSELERASI GPU CUDA)
 # -------------------------------------------------------------
+try:
+    import torch
+except ImportError:
+    torch = None
+
+_env_device = os.getenv("YOLO_DEVICE", "").strip()
+USE_CUDA = bool(
+    torch is not None
+    and torch.cuda.is_available()
+    and _env_device.lower() != "cpu"
+)
+INFERENCE_DEVICE = _env_device if _env_device else ("cuda:0" if USE_CUDA else "cpu")
+if USE_CUDA and INFERENCE_DEVICE.lower().startswith("cpu"):
+    USE_CUDA = False
+USE_FP16 = USE_CUDA and os.getenv("YOLO_HALF", "false").strip().lower() in ("1", "true", "yes")
+YOLO_IMGSZ = int(os.getenv("YOLO_IMGSZ", "640" if USE_CUDA else "320"))
+GPU_NAME = torch.cuda.get_device_name(0) if USE_CUDA and torch is not None else "CPU"
+COMPUTE_LABEL = f"CUDA FP16 ({GPU_NAME})" if USE_FP16 else (f"CUDA ({GPU_NAME})" if USE_CUDA else "CPU")
+
+if USE_CUDA and torch is not None:
+    torch.backends.cudnn.benchmark = True
+
+_yolo_predict_kwargs = {"device": INFERENCE_DEVICE, "imgsz": YOLO_IMGSZ, "verbose": False}
+if USE_FP16:
+    _yolo_predict_kwargs["half"] = True
+
 model_yolo = None
 nama_model_aktif = "Tidak Aktif"
 arsitektur_model = "YOLO"
@@ -62,6 +88,16 @@ try:
         model_yolo = YOLO("yolov8n.pt")
         arsitektur_model = "YOLOv8n"
         nama_model_aktif = "YOLOv8n (Pre-trained Fallback)"
+
+    if model_yolo is not None:
+        model_yolo.to(INFERENCE_DEVICE)
+        # Warmup GPU 1 frame sesuai resolusi kamera (640x480) agar live streaming langsung mulus
+        _dummy = np.zeros((480, 640, 3), dtype=np.uint8)
+        if torch is not None:
+            with torch.inference_mode():
+                model_yolo.predict(_dummy, **_yolo_predict_kwargs)
+        else:
+            model_yolo.predict(_dummy, **_yolo_predict_kwargs)
 except Exception as e:
     print(f"[ERROR] Gagal memuat library Ultralytics YOLO: {e}")
     sys.exit(1)
@@ -94,8 +130,9 @@ def draw_hud(
     # Info Teks Header
     cv2.putText(img, f"EDUSENSE VISION AI - MODE: {mode_name.upper()}", (15, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.65, (56, 189, 248), 2)
-    cv2.putText(img, f"FPS: {fps:.1f} | Fokus: {sharpness:.1f} | Model: {detector_info} | Conf: {conf_thresh:.2f}", (15, 46),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.48, (148, 163, 184), 1)
+    device_badge = "CUDA FP16" if USE_FP16 else ("CUDA" if USE_CUDA else "CPU")
+    cv2.putText(img, f"FPS: {fps:.1f} | {device_badge} | Fokus: {sharpness:.1f} | Model: {detector_info} | Conf: {conf_thresh:.2f}", (15, 46),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.44, (148, 163, 184), 1)
 
     # Status Siswa
     status_text = f"Memperhatikan: {count_wajah}  |  Tertidur: {count_tidur}"
@@ -115,6 +152,7 @@ def main():
     print("   SISTEM UJI COBA REAL-TIME KAMERA LAPTOP - EDUSENSE")
     print("=" * 65)
     print(f"Model AI Aktif : {nama_model_aktif}")
+    print(f"Device Compute : {COMPUTE_LABEL} (imgsz={YOLO_IMGSZ})")
     print("Kontrol:")
     print("  [1] Tampilan Normal (RGB + Bounding Box)")
     print("  [2] Tampilan Grayscale (Hitam-Putih + Bounding Box)")
@@ -173,7 +211,11 @@ def main():
             c_wajah = 0
             c_tidur = 0
             try:
-                results = model_yolo.predict(frame_to_process, conf=conf_threshold, imgsz=320, verbose=False)
+                if torch is not None:
+                    with torch.inference_mode():
+                        results = model_yolo.predict(frame_to_process, conf=conf_threshold, **_yolo_predict_kwargs)
+                else:
+                    results = model_yolo.predict(frame_to_process, conf=conf_threshold, **_yolo_predict_kwargs)
                 for r in results:
                     for box in r.boxes:
                         cls_id = int(box.cls[0])

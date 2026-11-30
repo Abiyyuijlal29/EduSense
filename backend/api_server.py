@@ -9,6 +9,7 @@ import threading
 import time
 import json
 import urllib.request
+from datetime import datetime, timedelta
 import numpy as np
 from contextlib import asynccontextmanager
 from email.message import EmailMessage
@@ -46,8 +47,9 @@ from schemas.schemas import (
 
 FIREBASE_RTDB_URL = "https://classvision-iot-default-rtdb.asia-southeast1.firebasedatabase.app"
 FIREBASE_PROJECT_ID = "classvision-iot"
+FIREBASE_AUTH_TOKEN = os.getenv("FIREBASE_AUTH_TOKEN", "").strip()
 
-def sync_to_firebase(path: str, data: dict):
+def sync_to_firebase(path: str, data: dict, method: str = "PATCH"):
     """
     Sinkronisasi data ke Firebase Realtime Database melalui REST API di background thread.
     Memungkinkan ESP32 hardware, backend AI, dan mobile app tersambung secara seamless.
@@ -55,13 +57,15 @@ def sync_to_firebase(path: str, data: dict):
     def _worker():
         try:
             url = f"{FIREBASE_RTDB_URL}/{path.lstrip('/')}.json"
+            if FIREBASE_AUTH_TOKEN:
+                url += f"?auth={FIREBASE_AUTH_TOKEN}"
             req = urllib.request.Request(
                 url,
                 data=json.dumps(data).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
-                method="PATCH"
+                method=method
             )
-            with urllib.request.urlopen(req, timeout=3):
+            with urllib.request.urlopen(req, timeout=4):
                 pass
         except Exception:
             # Tetap silent agar tidak menghentikan server bila koneksi internet lokal drop
@@ -93,7 +97,12 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
 MODEL_CUSTOM = os.path.join(BASE_DIR, "models", "best.pt")
 
-# Pengecekan ketersediaan library ultralytics
+# Pengecekan ketersediaan PyTorch CUDA (GPU NVIDIA) & library ultralytics
+try:
+    import torch
+except ImportError:
+    torch = None
+
 try:
     from ultralytics import YOLO
     from ultralytics.engine.results import Results
@@ -101,7 +110,30 @@ except ImportError:
     YOLO = None
     Results = None
 
+# Konfigurasi perangkat inferensi GPU NVIDIA CUDA (otomatis fallback ke CPU jika tidak tersedia)
+_env_device = os.getenv("YOLO_DEVICE", "").strip()
+USE_CUDA = bool(
+    torch is not None
+    and torch.cuda.is_available()
+    and _env_device.lower() != "cpu"
+)
+INFERENCE_DEVICE = _env_device if _env_device else ("cuda:0" if USE_CUDA else "cpu")
+if USE_CUDA and INFERENCE_DEVICE.lower().startswith("cpu"):
+    USE_CUDA = False
+USE_FP16 = USE_CUDA and os.getenv("YOLO_HALF", "false").strip().lower() in ("1", "true", "yes")
+YOLO_IMGSZ = int(os.getenv("YOLO_IMGSZ", "640" if USE_CUDA else "320"))
+GPU_NAME = torch.cuda.get_device_name(0) if USE_CUDA and torch is not None else "CPU"
+COMPUTE_LABEL = f"CUDA FP16 ({GPU_NAME})" if USE_FP16 else (f"CUDA ({GPU_NAME})" if USE_CUDA else "CPU")
+
+if USE_CUDA and torch is not None:
+    torch.backends.cudnn.benchmark = True
+
+_yolo_predict_kwargs = {"device": INFERENCE_DEVICE, "imgsz": YOLO_IMGSZ, "verbose": False}
+if USE_FP16:
+    _yolo_predict_kwargs["half"] = True
+
 model = None
+model_infer_lock = threading.Lock()
 nama_model_aktif = "Simulasi / Mock (Ultralytics belum diinstal via pip)"
 
 if YOLO is not None:
@@ -115,55 +147,321 @@ if YOLO is not None:
         model = YOLO("yolov8n.pt")
         nama_model_aktif = "yolov8n.pt (Pre-trained Fallback)"
 
+    if model is not None:
+        try:
+            model.to(INFERENCE_DEVICE)
+            print(f"[GPU/AI] Perangkat Inferensi Aktif : {COMPUTE_LABEL} | imgsz={YOLO_IMGSZ}")
+            # Warmup 1 frame sesuai resolusi kamera (640x480) agar frame streaming pertama langsung cepat
+            _dummy = np.zeros((480, 640, 3), dtype=np.uint8)
+            if torch is not None:
+                with torch.inference_mode():
+                    model.predict(_dummy, **_yolo_predict_kwargs)
+            else:
+                model.predict(_dummy, **_yolo_predict_kwargs)
+            print("[GPU/AI] Warmup model YOLO selesai dan siap untuk live streaming.")
+        except Exception as _gpu_err:
+            print(f"[WARN] Inisialisasi CUDA gagal ({_gpu_err}), beralih ke CPU.")
+            USE_CUDA = False
+            USE_FP16 = False
+            INFERENCE_DEVICE = "cpu"
+            YOLO_IMGSZ = 320
+            GPU_NAME = "CPU"
+            COMPUTE_LABEL = "CPU"
+            _yolo_predict_kwargs = {"device": "cpu", "imgsz": 320, "verbose": False}
+            model.to("cpu")
+
+
+# ==============================================================================
+# MANAJER PRESENSI REAL-TIME (NON-DUMMY, BERBASIS PENGENALAN WAJAH ASLI + FIREBASE)
+# ==============================================================================
+presensi_lock = threading.Lock()
+LATE_THRESHOLD_MINUTES = int(os.getenv("LATE_THRESHOLD_MINUTES", "15"))
+CLASS_START_TIME_ENV = os.getenv("CLASS_START_TIME", "").strip()  # Opsional, misal "07:30"
+presensi_session_start = datetime.now()
+_last_capture_refresh_ts: dict = {}
+_last_history_record_ts: dict = {}
+
+DEFAULT_ROSTER_FALLBACK = [
+    ("E41241919", "Abiyyu Ijlal Rasib Novamatin"),
+    ("E41241859", "Adelia Hanifa Saharani"),
+    ("E41242025", "Muhammad Rahamadhani"),
+    ("E41242065", "Muhammad Akbar Ellia Menang"),
+]
+
+
+def _today_key() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def _create_alpha_student_record(nim: str, nama: str) -> dict:
+    return {
+        "nim": nim,
+        "nama": nama,
+        "jam_kehadiran": "-",
+        "jam_kejadian_terakhir": "-",
+        "status": "Alpha",
+        "aktivitas_terakhir": "Menunggu Deteksi Kamera",
+        "last_capture_url": None,
+        "total_tidur_menit_hari_ini": 0,
+        "is_manual_override": False,
+        "previous_status": None,
+        "is_sleeping_now": False,
+        "current_sleep_seconds": 0,
+        "has_captured_this_session": False,
+        "last_report_date": _today_key(),
+        "accumulated_report_minutes": 0,
+        "cosine_sim": 0.0,
+        "riwayat": [],
+    }
+
+
+def _build_initial_presensi_roster() -> list[dict]:
+    """Membangun daftar mahasiswa kelas dari database wajah asli (semua mulai dari Alpha)."""
+    roster = []
+    seen = set()
+    if getattr(face_recognizer, "nama_map", None):
+        for nim, nama in sorted(face_recognizer.nama_map.items()):
+            roster.append(_create_alpha_student_record(str(nim), str(nama)))
+            seen.add(str(nim))
+    for nim, nama in DEFAULT_ROSTER_FALLBACK:
+        if nim not in seen:
+            roster.append(_create_alpha_student_record(nim, nama))
+            seen.add(nim)
+    return roster
+
+
+data_presensi_mahasiswa: list[dict] = _build_initial_presensi_roster()
+
+
+def _is_attendance_late(now_dt: datetime) -> bool:
+    if CLASS_START_TIME_ENV and ":" in CLASS_START_TIME_ENV:
+        try:
+            hh, mm = map(int, CLASS_START_TIME_ENV.split(":")[:2])
+            start_dt = now_dt.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            return now_dt > (start_dt + timedelta(minutes=LATE_THRESHOLD_MINUTES))
+        except Exception:
+            pass
+    return now_dt > (presensi_session_start + timedelta(minutes=LATE_THRESHOLD_MINUTES))
+
+
+def _encode_face_capture_data_uri(frame_bgr: np.ndarray, box: Optional[tuple] = None) -> Optional[str]:
+    """Memotong wajah asli dari frame kamera dan mengubahnya ke data-URI JPEG ringan untuk Firebase & Mobile."""
+    if frame_bgr is None or frame_bgr.size == 0:
+        return None
+    try:
+        h, w = frame_bgr.shape[:2]
+        crop = frame_bgr
+        if box is not None:
+            x1, y1, x2, y2 = box
+            bw = max(1, x2 - x1)
+            bh = max(1, y2 - y1)
+            pad_x = int(bw * 0.28)
+            pad_y = int(bh * 0.28)
+            cx1 = max(0, x1 - pad_x)
+            cy1 = max(0, y1 - pad_y)
+            cx2 = min(w, x2 + pad_x)
+            cy2 = min(h, y2 + pad_y)
+            candidate = frame_bgr[cy1:cy2, cx1:cx2]
+            if candidate.size > 0:
+                crop = candidate
+        # Resize agar proporsional dan ringan di Firebase RTDB (< ~15 KB)
+        ch, cw = crop.shape[:2]
+        max_side = 240
+        if max(ch, cw) > max_side:
+            scale = max_side / float(max(ch, cw))
+            crop = cv2.resize(crop, (max(1, int(cw * scale)), max(1, int(ch * scale))), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 76])
+        if not ok:
+            return None
+        b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+        return f"data:image/jpeg;base64,{b64}"
+    except Exception:
+        return None
+
+
+def record_realtime_face_presence(
+    nim: str,
+    nama: str,
+    cosine_sim: float,
+    frame_bgr: np.ndarray,
+    box: Optional[tuple] = None,
+    force_new_history: bool = False,
+) -> dict:
+    """
+    Mencatat kehadiran mahasiswa secara real-time saat wajah asli terdeteksi kamera,
+    memperbarui state backend, dan menyinkronkannya langsung ke Firebase RTDB pada path:
+      - presensi/{YYYY-MM-DD}/mahasiswa/{nim}
+      - riwayat_presensi/{nim}/{history_id}
+    """
+    now_dt = datetime.now()
+    now_ts = time.time()
+    today = now_dt.strftime("%Y-%m-%d")
+    time_str = now_dt.strftime("%H:%M:%S WIB")
+
+    with presensi_lock:
+        target = next((m for m in data_presensi_mahasiswa if m["nim"] == nim), None)
+        if target is None:
+            target = _create_alpha_student_record(nim, nama)
+            data_presensi_mahasiswa.append(target)
+
+        was_alpha = target["status"] == "Alpha"
+        is_manual = bool(target.get("is_manual_override", False))
+
+        # Jangan timpa override manual (Sakit/Izin) tanpa konfirmasi dosen
+        if is_manual and not force_new_history:
+            capture_uri = _encode_face_capture_data_uri(frame_bgr, box=box)
+            target["pending_camera_detection"] = {
+                "detected_at": now_dt.isoformat(),
+                "jam": time_str,
+                "cosine_sim": round(float(cosine_sim), 4),
+                "capture_url": capture_uri,
+            }
+            return dict(target)
+
+        need_capture = was_alpha or force_new_history or (now_ts - _last_capture_refresh_ts.get(nim, 0) >= 20.0)
+        capture_uri = _encode_face_capture_data_uri(frame_bgr, box=box) if need_capture else target.get("last_capture_url")
+        if capture_uri and need_capture:
+            _last_capture_refresh_ts[nim] = now_ts
+
+        should_create_history = was_alpha or (force_new_history and (now_ts - _last_history_record_ts.get(nim, 0) >= 15.0))
+        is_late = _is_attendance_late(now_dt)
+
+        if was_alpha or (is_manual and force_new_history):
+            new_status = "Terlambat" if is_late else "Hadir"
+            target["status"] = new_status
+            target["jam_kehadiran"] = time_str
+            target["is_manual_override"] = False
+            target.pop("pending_camera_detection", None)
+        else:
+            new_status = target["status"]
+
+        target["jam_kejadian_terakhir"] = time_str
+        target["aktivitas_terakhir"] = f"Terdeteksi Kamera ({cosine_sim * 100:.0f}% cocok)"
+        target["cosine_sim"] = round(float(cosine_sim), 4)
+        target["last_report_date"] = today
+        if capture_uri:
+            target["last_capture_url"] = capture_uri
+
+        history_item = None
+        if should_create_history:
+            _last_history_record_ts[nim] = now_ts
+            hist_id = f"cctv_{int(now_ts * 1000)}"
+            hist_type = "terlambat" if new_status == "Terlambat" else "hadir"
+            history_item = {
+                "id": hist_id,
+                "student_id": nim,
+                "type": hist_type,
+                "timestamp": now_dt.isoformat(),
+                "evidence_url": capture_uri or "",
+                "evidence_type": "cctv_capture",
+                "note": (
+                    f"Wajah asli terverifikasi kamera AI (Cosine: {cosine_sim:.2f}) - melewati toleransi masuk"
+                    if hist_type == "terlambat"
+                    else f"Wajah asli terverifikasi kamera AI (Cosine: {cosine_sim:.2f})"
+                ),
+                "created_by": "system",
+            }
+            target.setdefault("riwayat", [])
+            target["riwayat"] = [history_item] + target["riwayat"][:29]
+
+        # Payload yang cocok 100% dengan MahasiswaPresensi.fromJson di Flutter
+        fb_student_payload = {
+            "nim": target["nim"],
+            "nama": target["nama"],
+            "jam_kehadiran": target["jam_kehadiran"],
+            "jam_kejadian_terakhir": target["jam_kejadian_terakhir"],
+            "status": target["status"],
+            "aktivitas_terakhir": target["aktivitas_terakhir"],
+            "last_capture_url": target["last_capture_url"],
+            "total_tidur_menit_hari_ini": target["total_tidur_menit_hari_ini"],
+            "is_manual_override": target["is_manual_override"],
+            "previous_status": target.get("previous_status"),
+            "is_sleeping_now": target.get("is_sleeping_now", False),
+            "current_sleep_seconds": target.get("current_sleep_seconds", 0),
+            "has_captured_this_session": target.get("has_captured_this_session", False),
+            "last_report_date": today,
+            "accumulated_report_minutes": target.get("accumulated_report_minutes", 0),
+            "cosine_sim": target["cosine_sim"],
+        }
+
+        snapshot_copy = dict(target)
+
+    # Sinkronisasi ke path Firebase yang didengarkan langsung oleh PresensiService Flutter!
+    sync_to_firebase(f"presensi/{today}/mahasiswa/{nim}", fb_student_payload, method="PUT")
+    if history_item is not None:
+        sync_to_firebase(f"riwayat_presensi/{nim}/{history_item['id']}", history_item, method="PUT")
+
+    return snapshot_copy
+
+
+def reset_presensi_session(custom_start_time: Optional[str] = None) -> list[dict]:
+    """Mengatur ulang sesi presensi hari ini agar semua mahasiswa kembali berstatus Alpha."""
+    global presensi_session_start, CLASS_START_TIME_ENV
+    if custom_start_time is not None:
+        CLASS_START_TIME_ENV = custom_start_time.strip()
+    presensi_session_start = datetime.now()
+    today = _today_key()
+
+    with presensi_lock:
+        _last_capture_refresh_ts.clear()
+        _last_history_record_ts.clear()
+        fresh = _build_initial_presensi_roster()
+        data_presensi_mahasiswa.clear()
+        data_presensi_mahasiswa.extend(fresh)
+        fb_map = {}
+        for m in data_presensi_mahasiswa:
+            fb_map[m["nim"]] = {k: v for k, v in m.items() if k != "riwayat"}
+        snapshot = [dict(m) for m in data_presensi_mahasiswa]
+
+    sync_to_firebase(f"presensi/{today}/mahasiswa", fb_map, method="PUT")
+    return snapshot
+
 
 class CameraManager:
-    """Manajer Kamera Laptop / CCTV untuk Live Video Streaming ke Aplikasi Mobile."""
+    """Manajer Kamera Hardware Asli (Webcam Laptop / USB / IP Camera) untuk Live Streaming Presensi & Deteksi Tidur."""
     def __init__(self):
         self.cap = None
         self.is_running = False
         self.lock = threading.Lock()
         self.latest_frame_bytes = None
+        self.latest_raw_frame = None
         self.fps = 0.0
         self.count_wajah = 0
         self.count_tidur = 0
-        self.detector_name = "YOLO26s"
+        self.detector_name = nama_model_aktif
+        self.last_recognized_student = None
         self.thread = None
-        self.is_simulation = False
-        raw_source = os.getenv("CAMERA_SOURCE") or os.getenv("CAMERA_INDEX") or "0"
-        self.camera_source = self._parse_camera_source(raw_source)
+        self.is_simulation = False  # True hanya berarti kamera hardware belum terhubung (TIDAK pernah menampilkan dataset)
+        self.camera_connected = False
+        self.camera_error_message = "Menghubungkan ke kamera hardware..."
+        # Prioritaskan CAMERA_INDEX dari .env (misal 1 = webcam eksternal), namun selalu
+        # fallback ke kamera hardware lain yang tersedia (0/1/2) jika sedang tidak tercolok.
+        raw_source = os.getenv("CAMERA_SOURCE") or os.getenv("CAMERA_INDEX") or "1"
+        self.preferred_source = self._parse_camera_source(raw_source)
+        self.camera_source = self.preferred_source
         self.camera_index = self.camera_source if isinstance(self.camera_source, int) else -1
-        self._explicit_source = bool(os.getenv("CAMERA_SOURCE") or os.getenv("CAMERA_INDEX"))
-        self.cctv_images = []
-        self.cctv_idx = 0
-        self._init_cctv_dataset()
-        # Siapkan frame awal agar endpoint /api/kamera/frame langsung merespons seketika
-        if self.cctv_images:
-            try:
-                init_img = cv2.imread(self.cctv_images[0])
-                if init_img is not None:
-                    init_img = cv2.resize(init_img, (640, 480))
-                    ret, jpg = cv2.imencode('.jpg', init_img, [cv2.IMWRITE_JPEG_QUALITY, 75])
-                    if ret:
-                        self.latest_frame_bytes = jpg.tobytes()
-            except Exception:
-                pass
+        self._explicit_source = bool(os.getenv("CAMERA_SOURCE"))
+        self.latest_frame_bytes = self._encode_status_frame(
+            "MENGHUBUNGKAN KAMERA LIVE...",
+            "Mencari webcam eksternal / laptop untuk presensi & deteksi tidur"
+        )
 
-    def _init_cctv_dataset(self):
-        candidate_dirs = [
-            os.path.join(PROJECT_ROOT, "dataset", "raw", "dataset_cctv_tersaring"),
-            os.path.join(PROJECT_ROOT, "dataset", "dataset_yolo_tidur", "images", "val"),
-            os.path.join(PROJECT_ROOT, "dataset", "dataset_cctv_tersaring"),
-            os.path.join(BASE_DIR, "dataset_cctv_tersaring")
-        ]
-        for d in candidate_dirs:
-            if os.path.isdir(d):
-                files = sorted([
-                    os.path.join(d, f) for f in os.listdir(d)
-                    if f.lower().endswith(('.jpg', '.jpeg', '.png'))
-                ])
-                if files:
-                    self.cctv_images = files
-                    break
+    @staticmethod
+    def _encode_status_frame(title: str, subtitle: str) -> Optional[bytes]:
+        """Membuat frame status gelap (bukan gambar dataset) saat kamera hardware sedang menghubungkan / tidak tersedia."""
+        canvas = np.zeros((480, 640, 3), dtype=np.uint8)
+        canvas[:] = (22, 27, 38)
+        cv2.rectangle(canvas, (20, 20), (620, 460), (51, 65, 85), 2)
+        cv2.putText(canvas, "EDUSENSE LIVE CAMERA", (205, 185),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.72, (56, 189, 248), 2)
+        cv2.putText(canvas, title, (70, 235),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.62, (248, 250, 252), 2)
+        cv2.putText(canvas, subtitle, (55, 275),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (148, 163, 184), 1)
+        cv2.putText(canvas, "Pastikan webcam tidak dipakai aplikasi lain (Zoom/Camera/Meet)", (70, 320),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.44, (251, 191, 36), 1)
+        ok, jpg = cv2.imencode('.jpg', canvas, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        return jpg.tobytes() if ok else None
 
     @staticmethod
     def _parse_camera_source(raw_source) -> int | str:
@@ -175,14 +473,16 @@ class CameraManager:
         return text
 
     def _open_hardware_camera(self, source: int | str):
-        """Mencoba membuka webcam USB (indeks) atau IP Camera (RTSP/HTTP) dengan backend OpenCV yang kompatibel."""
+        """Mencoba membuka webcam laptop/USB (indeks) atau IP Camera (RTSP/HTTP) secara andal di Windows."""
         if isinstance(source, str):
             for backend in (cv2.CAP_FFMPEG, cv2.CAP_ANY):
                 cap = cv2.VideoCapture(source, backend)
                 if cap is not None and cap.isOpened():
-                    ret, frame = cap.read()
-                    if ret and frame is not None:
-                        return cap
+                    for _ in range(5):
+                        ret, frame = cap.read()
+                        if ret and frame is not None and frame.size > 0:
+                            return cap
+                        time.sleep(0.05)
                     cap.release()
                 elif cap is not None:
                     cap.release()
@@ -192,31 +492,51 @@ class CameraManager:
         for backend in backends:
             cap = cv2.VideoCapture(source, backend)
             if cap is not None and cap.isOpened():
-                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+                # Jangan paksa FOURCC MJPG karena banyak webcam internal laptop Windows memakai YUY2/NV12
                 cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
                 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
                 cap.set(cv2.CAP_PROP_FPS, 30)
                 cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                ret, frame = cap.read()
-                if ret and frame is not None:
-                    return cap
+                # Warmup hingga 8 kali baca karena sensor webcam butuh ~0.3 detik saat menyala
+                for _ in range(8):
+                    ret, frame = cap.read()
+                    if ret and frame is not None and frame.size > 0:
+                        return cap
+                    time.sleep(0.05)
                 cap.release()
             elif cap is not None:
                 cap.release()
         return None
 
+    def _try_connect_any_camera(self, target_source: int | str, explicit: bool):
+        # 1. Coba target utama dulu (misal idx=1 untuk webcam eksternal dari .env)
+        cap = self._open_hardware_camera(target_source)
+        if cap is not None:
+            return cap, target_source
+
+        # 2. Jika target utama tidak terdeteksi (misal webcam eksternal belum tercolok),
+        #    otomatis cari kamera hardware lain yang aktif (prioritas: 1 eksternal -> 2 -> 0 laptop)
+        if not explicit and isinstance(target_source, int):
+            for alt_idx in (1, 2, 0):
+                if alt_idx == target_source:
+                    continue
+                alt_cap = self._open_hardware_camera(alt_idx)
+                if alt_cap is not None:
+                    return alt_cap, alt_idx
+        return None, target_source
+
     def start(self, camera_index: Optional[int] = None, camera_source: Optional[str] = None, force_restart: bool = False) -> bool:
         with self.lock:
-            explicit = camera_source is not None or camera_index is not None or self._explicit_source
+            explicit = camera_source is not None or camera_index is not None
             if camera_source is not None:
                 target_source = self._parse_camera_source(camera_source)
             elif camera_index is not None:
                 target_source = camera_index
             else:
-                target_source = self.camera_source
+                target_source = self.preferred_source
 
             if self.is_running:
-                if not force_restart and target_source == self.camera_source:
+                if not force_restart and target_source == self.camera_source and self.camera_connected:
                     return True
                 self.is_running = False
                 if self.cap is not None:
@@ -228,22 +548,25 @@ class CameraManager:
             self.camera_source = target_source
             self.camera_index = target_source if isinstance(target_source, int) else -1
             try:
-                self.cap = self._open_hardware_camera(target_source)
-                if self.cap is None and not explicit and target_source == 0:
-                    # Jika kamera default 0 gagal, coba otomatis indeks 1 (umum untuk webcam eksternal USB)
-                    fallback_cap = self._open_hardware_camera(1)
-                    if fallback_cap is not None:
-                        self.cap = fallback_cap
-                        self.camera_source = 1
-                        self.camera_index = 1
+                cap, resolved_source = self._try_connect_any_camera(target_source, explicit)
+                self.cap = cap
+                self.camera_source = resolved_source
+                self.camera_index = resolved_source if isinstance(resolved_source, int) else -1
 
                 if self.cap is None:
-                    print(f"[INFO] Kamera hardware ({self.camera_source}) tidak dapat dibuka / tidak terhubung.")
+                    self.camera_connected = False
                     self.is_simulation = True
-                    print(f"[CAMERA] Mengaktifkan feed CCTV Virtual Ruang Kelas ({len(self.cctv_images)} frame terdaftar).")
+                    self.camera_error_message = f"Kamera hardware ({self.camera_source}) tidak ditemukan atau sedang dipakai aplikasi lain."
+                    self.latest_frame_bytes = self._encode_status_frame(
+                        "KAMERA HARDWARE BELUM TERHUBUNG",
+                        f"Mencoba reconnect otomatis ke webcam ({self.camera_source})..."
+                    )
+                    print(f"[WARN] {self.camera_error_message} Akan mencoba reconnect otomatis tiap 2.5 detik.")
                 else:
+                    self.camera_connected = True
                     self.is_simulation = False
-                    print(f"[CAMERA] Kamera hardware ({self.camera_source}) aktif streaming!")
+                    self.camera_error_message = ""
+                    print(f"[CAMERA] Kamera hardware ({self.camera_source}) AKTIF live streaming!")
 
                 self.is_running = True
                 self.thread = threading.Thread(target=self._capture_loop, daemon=True)
@@ -251,7 +574,13 @@ class CameraManager:
                 return True
             except Exception as e:
                 print(f"[ERROR] Gagal inisialisasi kamera hardware: {e}")
+                self.camera_connected = False
                 self.is_simulation = True
+                self.camera_error_message = str(e)
+                self.latest_frame_bytes = self._encode_status_frame(
+                    "GAGAL MEMBUKA KAMERA HARDWARE",
+                    str(e)[:62]
+                )
                 self.is_running = True
                 self.thread = threading.Thread(target=self._capture_loop, daemon=True)
                 self.thread.start()
@@ -260,6 +589,7 @@ class CameraManager:
     def stop(self) -> None:
         with self.lock:
             self.is_running = False
+            self.camera_connected = False
             if self.cap is not None:
                 self.cap.release()
                 self.cap = None
@@ -268,57 +598,76 @@ class CameraManager:
     def _capture_loop(self) -> None:
         prev_time = time.time()
         frame_counter = 0
-        FRAME_SKIP = 2
+        FRAME_SKIP = 1 if USE_CUDA else 2  # GPU CUDA proses setiap frame secara real-time
         cached_boxes = []
         fail_count = 0
+        last_reconnect_ts = 0.0
         last_inference_error = None
 
-        # === FILTER TEMPORAL: head_down harus konsisten ≥ N detik sebelum dihitung sebagai "tertidur" ===
+        # === FILTER TEMPORAL DETEKSI TIDUR REAL-TIME ===
         # Mencegah false positive dari aktivitas singkat: jongkok ambil bolpen, menulis, dsb.
-        TIDUR_THRESHOLD_DETIK = 3.0   # durasi minimum head_down sebelum dianggap benar-benar tidur
-        RESET_THRESHOLD_DETIK = 2.0   # jika tidak terdeteksi selama ini, reset hitungan
+        TIDUR_THRESHOLD_DETIK = 3.0   # durasi minimum head_down untuk peringatan di live overlay
+        SLEEP_VALID_SECONDS = int(os.getenv("SLEEP_VALID_SECONDS", "600"))  # 10 menit (600 detik) untuk valid tertidur
+        RESET_THRESHOLD_DETIK = 2.5   # jika tidak terdeteksi selama ini, reset hitungan
         _tidur_mulai: dict = {}        # {slot_posisi: timestamp pertama kali head_down}
         _tidur_terakhir: dict = {}     # {slot_posisi: timestamp terakhir terdeteksi}
-        _confirmed_tidur: set = set() # slot yang sudah melewati threshold → dianggap tidur
+        _confirmed_tidur: set = set()  # slot yang sudah melewati threshold -> dianggap tidur
+        _sleep_captured_slots: set = set()  # cegah capture duplikat dalam 1 sesi tidur
+
+        # === PENGENALAN WAJAH REAL-TIME (MobileFaceNet + Centroid Database) ===
+        FACE_RECOG_INTERVAL = 0.65     # jalankan face recognition maks tiap 0.65 detik agar FPS tetap tinggi
+        last_face_recog_ts = 0.0
+        _recognized_slots: dict = {}   # {slot: (nama_pendek, nim, cosine_sim, expire_ts)}
+        _seat_owner_by_slot: dict = {} # {slot_kasar: (nim, nama)} untuk menghubungkan tidur ke mahasiswa
 
         while self.is_running:
-            if not self.is_simulation and self.cap and self.cap.isOpened():
+            if self.cap is not None and self.cap.isOpened():
                 ret, frame = self.cap.read()
-                if not ret or frame is None:
+                if not ret or frame is None or frame.size == 0:
                     fail_count += 1
-                    if fail_count >= 5:
-                        print("[CAMERA] Kamera hardware tidak mengirim frame. Otomatis beralih ke feed CCTV Virtual Lab!")
+                    if fail_count >= 15:
+                        print("[CAMERA] Koneksi webcam terputus. Mencoba reconnect ke kamera hardware...")
+                        self.camera_connected = False
                         self.is_simulation = True
-                        if self.cap:
-                            self.cap.release()
-                            self.cap = None
+                        self.cap.release()
+                        self.cap = None
+                        self.latest_raw_frame = None
+                        self.latest_frame_bytes = self._encode_status_frame(
+                            "KONEKSI WEBCAM TERPUTUS",
+                            "Mencoba menghubungkan ulang kamera hardware secara otomatis..."
+                        )
                     time.sleep(0.04)
                     continue
                 else:
                     fail_count = 0
+                    self.camera_connected = True
+                    self.is_simulation = False
                     frame = cv2.resize(frame, (640, 480))
             else:
-                # Mode feed CCTV otomatis dari dataset
-                if self.cctv_images:
-                    img_path = self.cctv_images[self.cctv_idx]
-                    frame = cv2.imread(img_path)
-                    self.cctv_idx = (self.cctv_idx + 1) % len(self.cctv_images)
-                    if frame is None:
-                        time.sleep(0.05)
+                # Tidak pernah memutar dataset! Coba reconnect otomatis ke webcam asli tiap 2.5 detik.
+                self.camera_connected = False
+                self.is_simulation = True
+                self.fps = 0.0
+                now_rc = time.time()
+                if now_rc - last_reconnect_ts >= 2.5:
+                    last_reconnect_ts = now_rc
+                    cap, resolved = self._try_connect_any_camera(self.camera_source, self._explicit_source)
+                    if cap is not None:
+                        self.cap = cap
+                        self.camera_source = resolved
+                        self.camera_index = resolved if isinstance(resolved, int) else -1
+                        self.camera_connected = True
+                        self.is_simulation = False
+                        self.camera_error_message = ""
+                        print(f"[CAMERA] Reconnect berhasil! Kamera hardware ({resolved}) aktif streaming!")
                         continue
-                    frame = cv2.resize(frame, (640, 480))
-                else:
-                    frame = np.zeros((480, 640, 3), dtype=np.uint8)
-                    cv2.putText(frame, "CCTV LAB ONLINE (SIAP)", (140, 240),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-                time.sleep(0.12)  # ~8 FPS stabil untuk streaming mobile
-
-            frame_counter += 1
-            now = time.time()
+                time.sleep(0.2)
+                continue
             self.fps = 1.0 / max(now - prev_time, 1e-5)
             prev_time = now
 
             raw_rgb = frame.copy()
+            self.latest_raw_frame = raw_rgb
 
             if frame_counter % FRAME_SKIP == 0 or not cached_boxes:
                 current_boxes = []
@@ -326,12 +675,17 @@ class CameraManager:
                 c_tidur = 0
                 det_name = "Tidak Ada"
 
-                # 1. Inferensi Murni YOLOv8 EduSense
+                # 1. Inferensi Murni YOLOv8 EduSense (Diakselerasi GPU NVIDIA CUDA)
                 if model is not None:
                     try:
                         if Results is None:
                             raise RuntimeError("Tipe hasil YOLO tidak tersedia.")
-                        results = model.predict(raw_rgb, conf=0.40, imgsz=320, verbose=False)
+                        with model_infer_lock:
+                            if torch is not None:
+                                with torch.inference_mode():
+                                    results = model.predict(raw_rgb, conf=0.40, **_yolo_predict_kwargs)
+                            else:
+                                results = model.predict(raw_rgb, conf=0.40, **_yolo_predict_kwargs)
                         for r in results:
                             if not isinstance(r, Results):
                                 raise TypeError("YOLO menghasilkan format deteksi yang tidak dikenal.")
@@ -368,16 +722,122 @@ class CameraManager:
                                         c_tidur += 1
                                         color = (0, 0, 255)
                                         label_display = f"Tertidur ({conf:.2f}) [{durasi:.0f}s]"
+                                        # Hubungkan deteksi tidur dengan mahasiswa yang duduk di slot ini
+                                        seat_owner = _seat_owner_by_slot.get(slot)
+                                        if seat_owner is not None:
+                                            owner_nim, owner_nama = seat_owner
+                                            with presensi_lock:
+                                                m_own = next((m for m in data_presensi_mahasiswa if m["nim"] == owner_nim), None)
+                                                if m_own is not None and not m_own.get("is_manual_override", False):
+                                                    m_own["is_sleeping_now"] = True
+                                                    m_own["current_sleep_seconds"] = int(durasi)
+                                                    m_own["aktivitas_terakhir"] = f"Menunduk / Tidur ({int(durasi)} dtk)"
+                                                    if durasi >= SLEEP_VALID_SECONDS and slot not in _sleep_captured_slots:
+                                                        _sleep_captured_slots.add(slot)
+                                                        sleep_min = max(1, int(durasi // 60))
+                                                        sleep_cap = _encode_face_capture_data_uri(raw_rgb, box=(x1, y1, x2, y2))
+                                                        now_dt = datetime.now()
+                                                        t_str = now_dt.strftime("%H:%M:%S WIB")
+                                                        if m_own["status"] != "Tertidur":
+                                                            m_own["previous_status"] = m_own["status"]
+                                                        m_own["status"] = "Tertidur"
+                                                        m_own["jam_kejadian_terakhir"] = t_str
+                                                        m_own["has_captured_this_session"] = True
+                                                        m_own["total_tidur_menit_hari_ini"] = int(m_own.get("total_tidur_menit_hari_ini", 0)) + sleep_min
+                                                        if sleep_cap:
+                                                            m_own["last_capture_url"] = sleep_cap
+                                                        sleep_hist = {
+                                                            "id": f"sleep_{int(now_ts * 1000)}",
+                                                            "student_id": owner_nim,
+                                                            "type": "tidur",
+                                                            "timestamp": now_dt.isoformat(),
+                                                            "evidence_url": sleep_cap or "",
+                                                            "evidence_type": "cctv_capture",
+                                                            "note": f"Valid Tertidur terdeteksi kamera AI ({sleep_min} menit)",
+                                                            "created_by": "system",
+                                                            "duration_minutes": sleep_min,
+                                                        }
+                                                        m_own.setdefault("riwayat", [])
+                                                        m_own["riwayat"] = [sleep_hist] + m_own["riwayat"][:29]
+                                                        sync_to_firebase(f"presensi/{_today_key()}/mahasiswa/{owner_nim}", {k: v for k, v in m_own.items() if k != "riwayat"}, method="PUT")
+                                                        sync_to_firebase(f"riwayat_presensi/{owner_nim}/{sleep_hist['id']}", sleep_hist, method="PUT")
                                     else:
-                                        # Belum konfirmasi → tampilkan sebagai "mencurigakan"
+                                        # Belum konfirmasi -> tampilkan sebagai "mencurigakan"
                                         color = (0, 140, 255)
                                         label_display = f"Mencurigakan ({conf:.2f}) [{durasi:.0f}s]"
                                 else:
-                                    # head_down hilang di slot ini → reset jika sudah lama tidak terlihat
-                                    # (dilakukan secara pasif di pengecekan _tidur_terakhir di atas)
+                                    # Deteksi wajah aktif -> jalankan pengenalan wajah asli real-time
                                     c_wajah += 1
                                     color = (0, 255, 0)
-                                    label_display = f"Memperhatikan ({conf:.2f})"
+                                    slot_w = (x1 // 160, y1 // 120)
+                                    seat_slot = (x1 // 220, y1 // 160)
+                                    now_ts = time.time()
+                                    rec_label = None
+
+                                    # Jalankan MobileFaceNet untuk mengenali identitas wajah asli dari kamera
+                                    if (
+                                        self.camera_connected
+                                        and getattr(face_recognizer, "centroids", None)
+                                        and (now_ts - last_face_recog_ts >= FACE_RECOG_INTERVAL)
+                                    ):
+                                        fh, fw = raw_rgb.shape[:2]
+                                        pad_x = int((x2 - x1) * 0.12)
+                                        pad_y = int((y2 - y1) * 0.12)
+                                        fx1 = max(0, x1 - pad_x)
+                                        fy1 = max(0, y1 - pad_y)
+                                        fx2 = min(fw, x2 + pad_x)
+                                        fy2 = min(fh, y2 + pad_y)
+                                        face_crop = raw_rgb[fy1:fy2, fx1:fx2]
+                                        if face_crop.size > 0 and (fx2 - fx1) >= 28 and (fy2 - fy1) >= 28:
+                                            last_face_recog_ts = now_ts
+                                            try:
+                                                hasil_rec = face_recognizer.kenali_wajah(
+                                                    face_crop,
+                                                    threshold_cosine=0.40,
+                                                    auto_crop=False,
+                                                )
+                                                if hasil_rec.get("dikenal") and hasil_rec.get("nim"):
+                                                    rec_nim = str(hasil_rec["nim"])
+                                                    rec_nama = str(hasil_rec["nama"])
+                                                    rec_sim = float(hasil_rec["cosine_sim"])
+                                                    short_name = " ".join(rec_nama.split()[:2])
+                                                    _recognized_slots[slot_w] = (short_name, rec_nim, rec_sim, now_ts + 3.5)
+                                                    _seat_owner_by_slot[seat_slot] = (rec_nim, rec_nama)
+                                                    self.last_recognized_student = {
+                                                        "nim": rec_nim,
+                                                        "nama": rec_nama,
+                                                        "cosine_sim": round(rec_sim, 4),
+                                                        "jam": datetime.now().strftime("%H:%M:%S WIB"),
+                                                    }
+                                                    # Jika sebelumnya tertidur, tandai sudah bangun kembali
+                                                    with presensi_lock:
+                                                        m_wake = next((m for m in data_presensi_mahasiswa if m["nim"] == rec_nim), None)
+                                                        if m_wake is not None and m_wake.get("is_sleeping_now"):
+                                                            m_wake["is_sleeping_now"] = False
+                                                            m_wake["current_sleep_seconds"] = 0
+                                                            m_wake["has_captured_this_session"] = False
+                                                            if m_wake.get("status") == "Tertidur":
+                                                                m_wake["status"] = m_wake.get("previous_status") or "Hadir"
+                                                                m_wake["previous_status"] = None
+                                                    _sleep_captured_slots.discard(seat_slot)
+                                                    record_realtime_face_presence(
+                                                        nim=rec_nim,
+                                                        nama=rec_nama,
+                                                        cosine_sim=rec_sim,
+                                                        frame_bgr=raw_rgb,
+                                                        box=(x1, y1, x2, y2),
+                                                        force_new_history=False,
+                                                    )
+                                            except Exception as _rec_err:
+                                                print(f"[FACE_RECOG] Error real-time: {_rec_err}")
+
+                                    # Gunakan nama mahasiswa yang dikenali di slot ini selama 3.5 detik
+                                    cached_rec = _recognized_slots.get(slot_w)
+                                    if cached_rec and cached_rec[3] >= now_ts:
+                                        rec_label = f"{cached_rec[0]} ({cached_rec[2]:.2f})"
+                                        color = (16, 185, 129)
+
+                                    label_display = rec_label if rec_label else f"Memperhatikan ({conf:.2f})"
 
                                 current_boxes.append((x1, y1, x2, y2, color, label_display))
 
@@ -417,20 +877,25 @@ class CameraManager:
             cv2.rectangle(overlay, (0, 0), (w, 35), (20, 24, 33), -1)
             cv2.addWeighted(overlay, 0.7, bbox_frame, 0.3, 0, bbox_frame)
             source_tag = "WEBCAM" if not self.is_simulation else "CCTV LAB"
-            cv2.putText(bbox_frame, f"CCTV POV ({source_tag}) | FPS: {self.fps:.1f} | {self.detector_name}", (10, 22),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (56, 189, 248), 1)
+            device_tag = "CUDA" if USE_CUDA else "CPU"
+            cv2.putText(bbox_frame, f"CCTV POV ({source_tag}) | {device_tag} | FPS: {self.fps:.1f} | {self.detector_name}", (10, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.42, (56, 189, 248), 1)
             cv2.putText(bbox_frame, f"Fokus: {self.count_wajah} | Tidur: {self.count_tidur}", (w - 190, 22),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (74, 222, 128) if self.count_tidur == 0 else (248, 113, 113), 1)
 
-            ret_enc, jpeg = cv2.imencode('.jpg', bbox_frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            ret_enc, jpeg = cv2.imencode('.jpg', bbox_frame, [cv2.IMWRITE_JPEG_QUALITY, 72])
             if ret_enc:
                 self.latest_frame_bytes = jpeg.tobytes()
 
-            # Sinkronisasi statistik deteksi kelas ke Firebase setiap ~3 detik
-            if frame_counter % 25 == 0:
+            # Sinkronisasi statistik deteksi kelas ke Firebase setiap ~2.5 detik
+            if frame_counter % 30 == 0:
                 sync_to_firebase("monitoring/latest", {
                     "server_online": True,
+                    "camera_connected": self.camera_connected,
+                    "camera_index": self.camera_index,
                     "model_ai": self.detector_name,
+                    "compute_device": COMPUTE_LABEL,
+                    "cuda_active": USE_CUDA,
                     "resolusi": "640x480",
                     "fps": round(self.fps, 1),
                     "siswa_hadir": self.count_wajah + self.count_tidur,
@@ -439,7 +904,7 @@ class CameraManager:
                     "timestamp": int(time.time()),
                 })
 
-            time.sleep(0.01)
+            time.sleep(0.005)
 
 camera_manager = CameraManager()
 
@@ -447,11 +912,18 @@ camera_manager = CameraManager()
 @app.on_event("startup")
 def startup_event():
     """Otomatis aktifkan streaming CCTV dan bangun database wajah manual saat API server mulai."""
-    camera_manager.start()
     try:
         face_recognizer.bangun_database_mahasiswa()
+        # Segarkan roster mahasiswa asli dari database wajah (semua mulai Alpha tanpa data dummy)
+        with presensi_lock:
+            existing_nims = {m["nim"] for m in data_presensi_mahasiswa}
+            for nim, nama in sorted(getattr(face_recognizer, "nama_map", {}).items()):
+                if str(nim) not in existing_nims:
+                    data_presensi_mahasiswa.append(_create_alpha_student_record(str(nim), str(nama)))
+                    existing_nims.add(str(nim))
     except Exception as e:
         print(f"[FACE_RECOG] Gagal inisialisasi database wajah: {e}")
+    camera_manager.start()
 
 
 @app.on_event("shutdown")
@@ -469,7 +941,12 @@ def proses_deteksi(image: np.ndarray, nama_file: str = "input_image.jpg"):
     if model is not None:
         if Results is None:
             raise RuntimeError("Tipe hasil YOLO tidak tersedia.")
-        results = model.predict(image, conf=0.35, verbose=False)
+        with model_infer_lock:
+            if torch is not None:
+                with torch.inference_mode():
+                    results = model.predict(image, conf=0.35, **_yolo_predict_kwargs)
+            else:
+                results = model.predict(image, conf=0.35, **_yolo_predict_kwargs)
         for r in results:
             if not isinstance(r, Results):
                 raise TypeError("YOLO menghasilkan format deteksi yang tidak dikenal.")
@@ -1012,53 +1489,8 @@ async def deteksi_siswa_json(
 # ==============================================================================
 # ENDPOINT PRESENSI & IOT SMART CLASSROOM (PROTECTED DENGAN JWT)
 # ==============================================================================
-# Database Presensi Mahasiswa Terdaftar (Tersinkronisasi dengan Firebase & Mobile)
-data_presensi_mahasiswa = [
-    {
-        "nim": "E41241919",
-        "nama": "Abiyyu Ijlal Rasib Novamatin",
-        "jam_kehadiran": "07:35 WIB",
-        "jam_kejadian_terakhir": "07:35 WIB",
-        "status": "Hadir",
-        "aktivitas_terakhir": "Memperhatikan",
-        "last_capture_url": "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80",
-        "total_tidur_menit_hari_ini": 0,
-        "is_manual_override": False
-    },
-    {
-        "nim": "E41241859",
-        "nama": "Adelia Hanifa Saharani",
-        "jam_kehadiran": "07:42 WIB",
-        "jam_kejadian_terakhir": "07:42 WIB",
-        "status": "Hadir",
-        "aktivitas_terakhir": "Memperhatikan",
-        "last_capture_url": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
-        "total_tidur_menit_hari_ini": 0,
-        "is_manual_override": False
-    },
-    {
-        "nim": "E41242025",
-        "nama": "Muhammad Rahamadhani",
-        "jam_kehadiran": "07:48 WIB",
-        "jam_kejadian_terakhir": "07:55 WIB",
-        "status": "Terlambat",
-        "aktivitas_terakhir": "Menunduk / Tidur",
-        "last_capture_url": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80",
-        "total_tidur_menit_hari_ini": 12,
-        "is_manual_override": False
-    },
-    {
-        "nim": "E41242065",
-        "nama": "Muhammad Akbar Ellia Menang",
-        "jam_kehadiran": "-",
-        "jam_kejadian_terakhir": "-",
-        "status": "Alpha",
-        "aktivitas_terakhir": "Belum Terdeteksi",
-        "last_capture_url": None,
-        "total_tidur_menit_hari_ini": 0,
-        "is_manual_override": False
-    }
-]
+# Catatan: data_presensi_mahasiswa diinisialisasi di atas secara dinamis dari
+# database wajah asli (face_recognizer) dengan status default Alpha (non-dummy).
 
 # State Simulasi IoT Ruang Kelas
 iot_state = {
@@ -1090,82 +1522,139 @@ def get_optional_user(
 
 @app.get("/api/presensi", tags=["Presensi"])
 def get_presensi(current_user: Optional[dict] = Depends(get_optional_user)):
-    """Mengambil daftar presensi mahasiswa hari ini (Bisa diakses publik atau dengan Bearer Token)."""
-    hadir = sum(1 for m in data_presensi_mahasiswa if m["status"] == "Hadir")
+    """Mengambil daftar presensi mahasiswa hari ini hasil deteksi real-time kamera AI."""
+    with presensi_lock:
+        snapshot = [dict(m) for m in data_presensi_mahasiswa]
+    hadir = sum(1 for m in snapshot if m["status"] in ("Hadir", "Terlambat"))
     return {
         "status": "success",
         "akses_oleh": current_user.get("email") if current_user else "Mobile Client",
-        "total_mahasiswa": len(data_presensi_mahasiswa),
+        "tanggal": _today_key(),
+        "is_simulation": camera_manager.is_simulation,
+        "camera_running": camera_manager.is_running,
+        "cuda_active": USE_CUDA,
+        "last_recognized": camera_manager.last_recognized_student,
+        "total_mahasiswa": len(snapshot),
         "jumlah_hadir": hadir,
-        "jumlah_absen": len(data_presensi_mahasiswa) - hadir,
-        "daftar_mahasiswa": data_presensi_mahasiswa
+        "jumlah_absen": len(snapshot) - hadir,
+        "daftar_mahasiswa": snapshot,
+    }
+
+
+@app.post("/api/presensi/reset", tags=["Presensi"])
+def reset_presensi_hari_ini(
+    class_start_time: Optional[str] = Query(None, description="Opsional jam mulai kelas HH:MM (kosongkan = mulai sekarang)"),
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
+    """Mereset sesi presensi hari ini agar semua mahasiswa kembali ke status awal Alpha."""
+    snapshot = reset_presensi_session(custom_start_time=class_start_time)
+    return {
+        "status": "success",
+        "pesan": "Sesi presensi hari ini berhasil direset. Semua mahasiswa berstatus Alpha menunggu deteksi wajah kamera.",
+        "tanggal": _today_key(),
+        "total_mahasiswa": len(snapshot),
+        "daftar_mahasiswa": snapshot,
     }
 
 
 @app.post("/api/presensi/scan-kamera", tags=["Presensi"])
-def scan_presensi_kamera(current_user: dict = Depends(get_current_user)):
+def scan_presensi_kamera(
+    force_override: bool = Query(False, description="True jika dosen mengkonfirmasi timpa status Sakit/Izin"),
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
     """
     Memindai wajah mahasiswa langsung dari live feed kamera CCTV/laptop saat ini
-    menggunakan model MobileFaceNet ONNX + komputasi Aljabar Linier manual (NumPy).
-    Jika wajah cocok (Cosine Sim >= 0.40), status mahasiswa otomatis diubah menjadi
-    'Hadir' dan disinkronkan ke Firebase Realtime Database.
+    menggunakan model YOLO (GPU CUDA) + MobileFaceNet ONNX + NumPy Cosine Similarity.
+    Jika wajah asli cocok (Cosine Sim >= 0.40), foto wajah asli ditangkap, status
+    diperbarui ke Hadir/Terlambat, dan disinkronkan ke Firebase Realtime Database.
     """
     if not camera_manager.is_running:
         camera_manager.start()
 
     frame = None
-    if camera_manager.cap is not None and camera_manager.cap.isOpened():
+    if camera_manager.latest_raw_frame is not None:
+        frame = camera_manager.latest_raw_frame.copy()
+    elif camera_manager.cap is not None and camera_manager.cap.isOpened():
         ret, frame = camera_manager.cap.read()
-
-    if frame is None and camera_manager.latest_frame_bytes is not None:
+    elif camera_manager.latest_frame_bytes is not None:
         nparr = np.frombuffer(camera_manager.latest_frame_bytes, np.uint8)
         frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
 
     if frame is None:
         raise HTTPException(status_code=503, detail="Frame kamera belum siap atau tidak tersedia.")
 
-    hasil = face_recognizer.kenali_wajah(frame, threshold_cosine=0.40, auto_crop=True)
+    # Coba deteksi kotak wajah via YOLO agar capture foto wajah akurat & presisi
+    face_box = None
+    if model is not None and Results is not None:
+        try:
+            with model_infer_lock:
+                if torch is not None:
+                    with torch.inference_mode():
+                        det_res = model.predict(frame, conf=0.35, **_yolo_predict_kwargs)
+                else:
+                    det_res = model.predict(frame, conf=0.35, **_yolo_predict_kwargs)
+            best_area = 0
+            for r in det_res:
+                if r.boxes is None:
+                    continue
+                for b in r.boxes:
+                    cls_id = int(b.cls[0])
+                    lbl = model.names.get(cls_id, "")
+                    if lbl != "head_down":
+                        bx1, by1, bx2, by2 = [int(v) for v in b.xyxy[0].tolist()]
+                        area = max(0, bx2 - bx1) * max(0, by2 - by1)
+                        if area > best_area:
+                            best_area = area
+                            face_box = (bx1, by1, bx2, by2)
+        except Exception:
+            face_box = None
+
+    if face_box is not None:
+        fx1, fy1, fx2, fy2 = face_box
+        crop_for_rec = frame[max(0, fy1):min(frame.shape[0], fy2), max(0, fx1):min(frame.shape[1], fx2)]
+        hasil = face_recognizer.kenali_wajah(
+            crop_for_rec if crop_for_rec.size > 0 else frame,
+            threshold_cosine=0.40,
+            auto_crop=False if crop_for_rec.size > 0 else True,
+        )
+    else:
+        hasil = face_recognizer.kenali_wajah(frame, threshold_cosine=0.40, auto_crop=True)
 
     if not hasil["dikenal"]:
         return {
             "status": "unrecognized",
-            "pesan": "Wajah di depan kamera tidak cocok dengan database mahasiswa terdaftar.",
-            "detail": hasil
+            "pesan": "Wajah di depan kamera belum cocok dengan database mahasiswa terdaftar (pastikan pencahayaan cukup & menghadap kamera).",
+            "detail": hasil,
         }
 
-    nim_dikenal = hasil["nim"]
-    sekarang_str = time.strftime("%H:%M WIB")
+    nim_dikenal = str(hasil["nim"])
+    nama_dikenal = str(hasil["nama"])
+    cosine_sim = float(hasil["cosine_sim"])
 
-    target_mhs = None
-    for m in data_presensi_mahasiswa:
-        if m["nim"] == nim_dikenal:
-            m["status"] = "Hadir"
-            m["jam_kehadiran"] = sekarang_str
-            m["jam_kejadian_terakhir"] = sekarang_str
-            m["aktivitas_terakhir"] = "Memperhatikan"
-            target_mhs = m
-            break
+    target_mhs = record_realtime_face_presence(
+        nim=nim_dikenal,
+        nama=nama_dikenal,
+        cosine_sim=cosine_sim,
+        frame_bgr=frame,
+        box=face_box,
+        force_new_history=True if force_override else True,
+    )
 
-    # Sinkronisasi ke Firebase RTDB
-    if target_mhs:
-        sync_to_firebase(f"presensi/mahasiswa/{nim_dikenal}", target_mhs)
-        sync_to_firebase(f"riwayat_presensi/{nim_dikenal}", {
-            "nim": nim_dikenal,
-            "nama": target_mhs["nama"],
-            "status": "Hadir",
-            "timestamp": int(time.time()),
-            "jam": sekarang_str,
-            "metode": "MobileFaceNet ONNX (Manual Math)"
-        })
+    camera_manager.last_recognized_student = {
+        "nim": nim_dikenal,
+        "nama": nama_dikenal,
+        "cosine_sim": round(cosine_sim, 4),
+        "jam": target_mhs.get("jam_kejadian_terakhir", ""),
+    }
 
     return {
         "status": "success",
-        "pesan": f"Presensi berhasil dicatat untuk {hasil['nama']} ({nim_dikenal})!",
+        "pesan": f"Presensi wajah asli berhasil dicatat untuk {nama_dikenal} ({nim_dikenal})!",
         "mahasiswa": target_mhs,
         "metrik_kemiripan": {
             "cosine_similarity": hasil["cosine_sim"],
-            "euclidean_distance": hasil["euclidean_dist"]
-        }
+            "euclidean_distance": hasil["euclidean_dist"],
+        },
     }
 
 
@@ -1215,20 +1704,17 @@ def scan_presensi_foto(
             "detail": hasil
         }
 
-    nim_dikenal = hasil["nim"]
-    sekarang_str = time.strftime("%H:%M WIB")
-
-    target_mhs = None
-    for m in data_presensi_mahasiswa:
-        if m["nim"] == nim_dikenal:
-            m["status"] = "Hadir"
-            m["jam_kehadiran"] = sekarang_str
-            m["jam_kejadian_terakhir"] = sekarang_str
-            target_mhs = m
-            break
-
-    if target_mhs:
-        sync_to_firebase(f"presensi/mahasiswa/{nim_dikenal}", target_mhs)
+    nim_dikenal = str(hasil["nim"])
+    nama_dikenal = str(hasil["nama"])
+    cosine_sim = float(hasil["cosine_sim"])
+    target_mhs = record_realtime_face_presence(
+        nim=nim_dikenal,
+        nama=nama_dikenal,
+        cosine_sim=cosine_sim,
+        frame_bgr=image,
+        box=None,
+        force_new_history=True,
+    )
 
     return {
         "status": "success",
@@ -1355,19 +1841,28 @@ def get_telemetri_iot():
 # ENDPOINT LIVE CAMERA STREAMING
 # ==============================================================================
 @app.get("/api/kamera/status", tags=["Kamera CCTV"])
-def get_camera_status(current_user: dict = Depends(get_current_user)):
-    """Mengambil status live streaming kamera, FPS, dan metrik deteksi (Memerlukan JWT Token)."""
+def get_camera_status(current_user: Optional[dict] = Depends(get_optional_user)):
+    """Mengambil status live streaming kamera, FPS, dan metrik deteksi."""
     return {
         "status": "success",
         "is_running": camera_manager.is_running,
-        "source": "CCTV LAB (Simulasi)" if camera_manager.is_simulation else f"WEBCAM ({camera_manager.camera_source})",
-        "is_simulation": camera_manager.is_simulation,
+        "camera_connected": camera_manager.camera_connected,
+        "source": f"WEBCAM ({camera_manager.camera_source})" if camera_manager.camera_connected else "KAMERA BELUM TERHUBUNG",
+        "is_simulation": not camera_manager.camera_connected,
+        "camera_error": camera_manager.camera_error_message,
         "camera_index": camera_manager.camera_index,
         "camera_source": camera_manager.camera_source,
+        "resolusi": "640x480",
         "fps": round(camera_manager.fps, 1),
         "siswa_memperhatikan": camera_manager.count_wajah,
         "siswa_tertidur": camera_manager.count_tidur,
-        "detektor": camera_manager.detector_name
+        "detektor": camera_manager.detector_name,
+        "last_recognized": camera_manager.last_recognized_student,
+        "cuda_active": USE_CUDA,
+        "fp16_active": USE_FP16,
+        "compute_device": COMPUTE_LABEL,
+        "gpu_name": GPU_NAME,
+        "imgsz": YOLO_IMGSZ
     }
 
 
@@ -1376,25 +1871,26 @@ def start_camera(
     camera_index: Optional[int] = Query(None, ge=0, description="Indeks webcam USB (0, 1, dst.)"),
     camera_source: Optional[str] = Query(None, description="Indeks webcam ('1') atau URL stream RTSP/HTTP"),
     force_restart: bool = Query(True, description="Muat ulang koneksi webcam meskipun stream sedang berjalan"),
-    current_user: dict = Depends(get_current_user)
+    current_user: Optional[dict] = Depends(get_optional_user)
 ):
-    """Mengaktifkan atau memuat ulang live feed webcam laptop / eksternal / IP camera (Memerlukan JWT Token)."""
+    """Mengaktifkan atau memuat ulang live feed webcam laptop / eksternal / IP camera."""
     success = camera_manager.start(
         camera_index=camera_index,
         camera_source=camera_source,
         force_restart=force_restart
     )
     return {
-        "status": "success" if success else "error",
+        "status": "success" if (success and camera_manager.camera_connected) else "warning",
         "is_running": camera_manager.is_running,
-        "source": "CCTV LAB (Simulasi)" if camera_manager.is_simulation else f"WEBCAM ({camera_manager.camera_source})",
-        "is_simulation": camera_manager.is_simulation,
+        "camera_connected": camera_manager.camera_connected,
+        "source": f"WEBCAM ({camera_manager.camera_source})" if camera_manager.camera_connected else "KAMERA BELUM TERHUBUNG",
+        "is_simulation": not camera_manager.camera_connected,
         "camera_index": camera_manager.camera_index,
         "camera_source": camera_manager.camera_source,
         "pesan": (
-            f"Kamera ({camera_manager.camera_source}) aktif"
-            if success and not camera_manager.is_simulation
-            else "Kamera tidak terdeteksi, menggunakan simulasi CCTV Lab"
+            f"Kamera hardware ({camera_manager.camera_source}) aktif live streaming"
+            if camera_manager.camera_connected
+            else (camera_manager.camera_error_message or "Kamera hardware belum terdeteksi")
         )
     }
 

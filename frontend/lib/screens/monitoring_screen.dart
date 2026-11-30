@@ -44,6 +44,7 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
 
   // [FIREBASE] data monitoring terbaru + langganan real-time
   Map<String, dynamic>? _monitoring;
+  Map<String, dynamic>? _cameraStatus;
   StreamSubscription<Map<String, dynamic>?>? _monitoringSub;
   StreamSubscription<IoTState?>? _iotSub;
   StreamSubscription<List<MahasiswaPresensi>>? _presensiSub;
@@ -99,12 +100,28 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
     final online = await ApiService().checkServerHealth();
     final iot = await ApiService().getIoTStatus();
     final presensi = await ApiService().getPresensi();
+    Map<String, dynamic>? camStatus;
+    if (online) {
+      camStatus = await ApiService().getCameraStatus();
+      // Sinkronkan juga deteksi wajah real-time dari backend ke Firebase RTDB
+      final rawPresensi = await ApiService().getPresensiBackendRaw();
+      if (rawPresensi != null && rawPresensi['daftar_mahasiswa'] is List) {
+        final list = (rawPresensi['daftar_mahasiswa'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        if (list.isNotEmpty) {
+          await PresensiService().syncFromBackendCameraDetections(list);
+        }
+      }
+    }
 
     if (mounted) {
       setState(() {
         _isServerOnline = online;
         _iotState = iot;
         _presensiList = presensi;
+        if (camStatus != null) _cameraStatus = camStatus;
         _isLoading = false;
       });
     }
@@ -160,27 +177,34 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Prioritaskan data deteksi AI Vision live dari monitoring/latest Firebase jika ada
-    final int liveHadir = _monitoring?['siswa_hadir'] is num
-        ? (_monitoring!['siswa_hadir'] as num).toInt()
-        : _presensiList.length;
-    final int liveFokus = _monitoring?['siswa_memperhatikan'] is num
-        ? (_monitoring!['siswa_memperhatikan'] as num).toInt()
-        : (_presensiList.where((m) => !m.isTertidur).length);
-    final int liveTidur = _monitoring?['siswa_tertidur'] is num
-        ? (_monitoring!['siswa_tertidur'] as num).toInt()
-        : (_presensiList.where((m) => m.isTertidur).length);
+    // Prioritaskan data live langsung dari kamera AI backend, fallback ke Firebase
+    final bool camConnected = _cameraStatus?['camera_connected'] == true;
+    final int liveFokus = camConnected && _cameraStatus?['siswa_memperhatikan'] is num
+        ? (_cameraStatus!['siswa_memperhatikan'] as num).toInt()
+        : (_monitoring?['siswa_memperhatikan'] is num
+            ? (_monitoring!['siswa_memperhatikan'] as num).toInt()
+            : (_presensiList.where((m) => m.isHadir || m.isTerlambat).length));
+    final int liveTidur = camConnected && _cameraStatus?['siswa_tertidur'] is num
+        ? (_cameraStatus!['siswa_tertidur'] as num).toInt()
+        : (_monitoring?['siswa_tertidur'] is num
+            ? (_monitoring!['siswa_tertidur'] as num).toInt()
+            : (_presensiList.where((m) => m.isTertidur).length));
+    final int liveHadir = camConnected
+        ? (liveFokus + liveTidur)
+        : (_monitoring?['siswa_hadir'] is num
+            ? (_monitoring!['siswa_hadir'] as num).toInt()
+            : _presensiList.where((m) => !m.isAlpha && !m.isSakit && !m.isIzin).length);
 
     int siswaTidur = liveTidur;
     int siswaFokus = liveFokus;
     int siswaHadir = liveHadir;
 
-    // [FIREBASE] status AI, model, resolusi, dan fps dibaca dari Firebase
     final bool aiOnline =
         _isServerOnline || (_monitoring?['server_online'] == true);
-    final String modelAi = (_monitoring?['model_ai'] ?? '-').toString();
-    final String resolusi = (_monitoring?['resolusi'] ?? '-').toString();
-    final String fps = (_monitoring?['fps'] ?? '-').toString();
+    final bool cudaActive = _cameraStatus?['cuda_active'] == true;
+    final String resolusi = (_cameraStatus?['resolusi'] ?? _monitoring?['resolusi'] ?? '640x480').toString();
+    final String fps = (_cameraStatus?['fps'] ?? _monitoring?['fps'] ?? '0').toString();
+    final String camSource = (_cameraStatus?['source'] ?? 'LIVE CCTV POV').toString();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F9),
@@ -344,22 +368,76 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const CircleAvatar(
+                                    CircleAvatar(
                                       radius: 4,
-                                      backgroundColor: Colors.red,
+                                      backgroundColor: camConnected ? Colors.greenAccent : Colors.red,
                                     ),
                                     const SizedBox(width: 6),
-                                    const Text(
-                                      'LIVE CCTV POV',
-                                      style: TextStyle(
+                                    Text(
+                                      camConnected ? 'LIVE $camSource' : 'LIVE CCTV POV',
+                                      style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
+                                    if (cudaActive) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: Colors.green.withValues(alpha: 0.25),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'CUDA',
+                                          style: TextStyle(
+                                            color: Colors.greenAccent,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
-                                const SizedBox.shrink(),
+                                PopupMenuButton<int>(
+                                  tooltip: 'Pilih Sumber Kamera',
+                                  onSelected: (idx) async {
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    final res = await ApiService().startCamera(
+                                      cameraIndex: idx == -1 ? null : idx,
+                                    );
+                                    if (!mounted) return;
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text((res['pesan'] ?? 'Mengalihkan kamera...').toString()),
+                                        backgroundColor: res['camera_connected'] == true
+                                            ? const Color(0xFF10B981)
+                                            : const Color(0xFFF59E0B),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                    await _refreshData();
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(value: 1, child: Text('Webcam Eksternal (Index 1)')),
+                                    PopupMenuItem(value: 0, child: Text('Webcam Laptop (Index 0)')),
+                                    PopupMenuItem(value: 2, child: Text('Webcam USB Lain (Index 2)')),
+                                    PopupMenuItem(value: -1, child: Text('Auto Reconnect')),
+                                  ],
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.cameraswitch_rounded, color: Colors.white70, size: 15),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Ganti Cam',
+                                        style: TextStyle(color: Colors.white70, fontSize: 10.5),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -402,39 +480,42 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                                         MaterialTapTargetSize.shrinkWrap,
                                   ),
                                   onPressed: () async {
-                                    ScaffoldMessenger.of(context).showSnackBar(
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    messenger.showSnackBar(
                                       const SnackBar(
                                         content: Text(
-                                          'Menjalankan inferensi YOLO26s ke API...',
+                                          'Memindai wajah & deteksi tidur dari kamera live...',
                                         ),
                                         duration: Duration(seconds: 1),
                                       ),
                                     );
-                                    final res = await ApiService().deteksiTidur(
-                                      'dataset_cctv_tersaring/cctv_0150.jpg',
-                                    );
-                                    final int tidur = (res['ringkasan'] is Map)
-                                        ? (res['ringkasan']['siswa_tertidur'] ??
-                                              0)
-                                        : 0;
-                                    if (tidur > 0) {
-                                      // Sinkronkan langsung ke presensi mahasiswa
-                                      PresensiService().setStudentSleepingPose(
-                                        studentId: 'E41242025',
-                                        isSleeping: true,
-                                        cctvImageUrl:
-                                            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-                                      );
+                                    final res = await ApiService().scanPresensiKamera();
+                                    if (!mounted) return;
+                                    if (res['status'] == 'success' && res['mahasiswa'] is Map) {
+                                      await PresensiService().syncFromBackendCameraDetections([
+                                        Map<String, dynamic>.from(res['mahasiswa'] as Map),
+                                      ]);
                                     }
-                                    _refreshData();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          (res['pesan'] ?? 'Pemindaian live cam selesai.').toString(),
+                                        ),
+                                        backgroundColor: res['status'] == 'success'
+                                            ? const Color(0xFF10B981)
+                                            : const Color(0xFFF59E0B),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                    await _refreshData();
                                   },
                                   icon: const Icon(
-                                    Icons.refresh,
+                                    Icons.face_retouching_natural_rounded,
                                     size: 14,
                                     color: Colors.blueAccent,
                                   ),
                                   label: const Text(
-                                    'Uji Inferensi',
+                                    'Pindai Live Cam',
                                     style: TextStyle(
                                       color: Colors.blueAccent,
                                       fontSize: 11,
@@ -699,7 +780,7 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
       while (mounted && widget.isOnline && !_hasFeedError) {
         try {
           final frameUri = Uri.parse(
-            '${ApiService().baseUrl}/api/kamera/frame',
+            ApiService().getCameraFrameUrl(),
           );
           final response = await _httpClient
               .get(
@@ -730,7 +811,7 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
         }
 
         await Future<void>.delayed(
-          Duration(milliseconds: consecutiveErrors > 0 ? 500 : 150),
+          Duration(milliseconds: consecutiveErrors > 0 ? 450 : 75),
         );
       }
     } catch (error) {

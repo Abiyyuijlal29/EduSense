@@ -37,6 +37,31 @@ class ManualFaceRecognizer:
 
         print(f"[INIT] Memuat arsitektur MobileFaceNet ONNX dari: {onnx_model_path}")
         self.net = cv2.dnn.readNetFromONNX(onnx_model_path)
+        if hasattr(cv2, "cuda") and cv2.cuda.getCudaEnabledDeviceCount() > 0:
+            try:
+                self.net.setPreferableBackend(cv2.dnn.DNN_BACKEND_CUDA)
+                self.net.setPreferableTarget(cv2.dnn.DNN_TARGET_CUDA_FP16)
+                print("[INIT] OpenCV DNN MobileFaceNet menggunakan GPU CUDA FP16.")
+            except Exception:
+                pass
+
+        # Deteksi ketersediaan GPU NVIDIA CUDA untuk detektor wajah YOLO
+        try:
+            import torch as _torch
+            self._torch = _torch
+            self.yolo_cuda = bool(_torch.cuda.is_available() and os.getenv("YOLO_DEVICE", "").strip().lower() != "cpu")
+        except ImportError:
+            self._torch = None
+            self.yolo_cuda = False
+
+        self.yolo_device = os.getenv("YOLO_DEVICE", "").strip() or ("cuda:0" if self.yolo_cuda else "cpu")
+        if self.yolo_device.lower().startswith("cpu"):
+            self.yolo_cuda = False
+        self.yolo_fp16 = self.yolo_cuda and os.getenv("YOLO_HALF", "false").strip().lower() in ("1", "true", "yes")
+        self.yolo_imgsz = int(os.getenv("YOLO_IMGSZ", "640" if self.yolo_cuda else "320"))
+        self._yolo_kwargs = {"device": self.yolo_device, "imgsz": self.yolo_imgsz, "verbose": False}
+        if self.yolo_fp16:
+            self._yolo_kwargs["half"] = True
 
         # Inisialisasi detector YOLOv8 untuk pemotongan wajah presisi
         self.yolo_model = None
@@ -44,7 +69,9 @@ class ManualFaceRecognizer:
             try:
                 from ultralytics import YOLO
                 self.yolo_model = YOLO(yolo_model_path)
-                print(f"[INIT] Detektor wajah YOLOv8 dimuat dari: {yolo_model_path}")
+                self.yolo_model.to(self.yolo_device)
+                dev_label = f"CUDA ({self._torch.cuda.get_device_name(0)})" if (self.yolo_cuda and self._torch is not None) else self.yolo_device
+                print(f"[INIT] Detektor wajah YOLOv8 dimuat dari: {yolo_model_path} [{dev_label}]")
             except Exception as e:
                 print(f"[WARNING] Gagal memuat YOLOv8 untuk face crop: {e}")
 
@@ -69,7 +96,11 @@ class ManualFaceRecognizer:
             return img_bgr
 
         try:
-            results = self.yolo_model(img_bgr, conf=0.30, imgsz=320, verbose=False)[0]
+            if self._torch is not None:
+                with self._torch.inference_mode():
+                    results = self.yolo_model(img_bgr, conf=0.30, **self._yolo_kwargs)[0]
+            else:
+                results = self.yolo_model(img_bgr, conf=0.30, **self._yolo_kwargs)[0]
             for box in results.boxes:
                 cls_id = int(box.cls[0])
                 label_name = self.yolo_model.names.get(cls_id, "")

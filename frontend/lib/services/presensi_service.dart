@@ -120,61 +120,79 @@ class PresensiService {
   }
 
   // ===========================================================================
-  // 1. DATA SEEDING (DEFAULT ALPHA / MAHASISWA KELAS)
+  // 1. INISIALISASI ROSTER MAHASISWA ASLI (DEFAULT ALPHA — TANPA DATA DUMMY)
   // ===========================================================================
-  Future<void> _seedInitialFirebaseData() async {
-    final defaultStudents = [
-      MahasiswaPresensi(
-        nim: 'E41241919',
-        nama: 'Abiyyu Ijlal Rasib Novamatin',
-        jamKehadiran: '07:35 WIB',
-        jamKejadianTerakhir: '07:35 WIB',
-        status: 'Hadir',
-        aktivitasTerakhir: 'Memperhatikan',
-        lastCaptureUrl:
-            'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80',
-        totalTidurMenitHariIni: 0,
-        lastReportDate: _todayKey,
-      ),
-      MahasiswaPresensi(
-        nim: 'E41241859',
-        nama: 'Adelia Hanifa Saharani',
-        jamKehadiran: '07:42 WIB',
-        jamKejadianTerakhir: '07:42 WIB',
-        status: 'Hadir',
-        aktivitasTerakhir: 'Memperhatikan',
-        lastCaptureUrl:
-            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-        totalTidurMenitHariIni: 0,
-        lastReportDate: _todayKey,
-      ),
-      MahasiswaPresensi(
-        nim: 'E41242025',
-        nama: 'Muhammad Rahamadhani',
-        jamKehadiran: '07:48 WIB',
-        jamKejadianTerakhir: '07:55 WIB',
-        status: 'Terlambat',
-        aktivitasTerakhir: 'Menunduk / Tidur',
-        lastCaptureUrl:
-            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-        totalTidurMenitHariIni: 12,
-        isSleepingNow: true,
-        currentSleepSeconds: 720, // 12 menit -> Valid Tertidur
-        lastReportDate: _todayKey,
-      ),
-      MahasiswaPresensi(
-        nim: 'E41242065',
-        nama: 'Muhammad Akbar Ellia Menang',
-        jamKehadiran: '-',
-        jamKejadianTerakhir: '-',
-        status: 'Alpha',
-        aktivitasTerakhir: 'Belum Terdeteksi',
-        totalTidurMenitHariIni: 0,
-        lastReportDate: _todayKey,
-      ),
+  Future<List<MahasiswaPresensi>> _loadRegisteredRosterAlpha() async {
+    final Map<String, MahasiswaPresensi> roster = {};
+    final db = _db;
+
+    // 1. Muat mahasiswa terdaftar dari node Firebase 'mahasiswa' & 'registrasi_wajah'
+    if (db != null) {
+      for (final node in ['mahasiswa', 'registrasi_wajah']) {
+        try {
+          final snap = await db.ref(node).get().timeout(_timeout);
+          if (snap.exists && snap.value is Map) {
+            final map = snap.value as Map;
+            for (final entry in map.entries) {
+              if (entry.value is Map) {
+                final m = Map<String, dynamic>.from(entry.value as Map);
+                final nim = (m['nim'] ?? entry.key).toString().trim();
+                final nama = (m['nama'] ?? nim).toString().trim();
+                if (nim.isNotEmpty) {
+                  roster[nim] = MahasiswaPresensi(
+                    nim: nim,
+                    nama: nama,
+                    jamKehadiran: '-',
+                    jamKejadianTerakhir: '-',
+                    status: 'Alpha',
+                    aktivitasTerakhir: 'Menunggu Deteksi Kamera',
+                    lastCaptureUrl: null,
+                    totalTidurMenitHariIni: 0,
+                    lastReportDate: _todayKey,
+                  );
+                }
+              }
+            }
+          }
+        } catch (e) {
+          debugPrint('[PresensiService] Gagal baca node $node: $e');
+        }
+      }
+    }
+
+    // 2. Pastikan 4 mahasiswa yang ada pada database wajah (dataset_absensi) juga terdaftar
+    const fallbackRegistered = [
+      ('E41241919', 'Abiyyu Ijlal Rasib Novamatin'),
+      ('E41241859', 'Adelia Hanifa Saharani'),
+      ('E41242025', 'Muhammad Rahamadhani'),
+      ('E41242065', 'Muhammad Akbar Ellia Menang'),
     ];
 
-    for (var m in defaultStudents) {
+    for (final (nim, nama) in fallbackRegistered) {
+      roster.putIfAbsent(
+        nim,
+        () => MahasiswaPresensi(
+          nim: nim,
+          nama: nama,
+          jamKehadiran: '-',
+          jamKejadianTerakhir: '-',
+          status: 'Alpha',
+          aktivitasTerakhir: 'Menunggu Deteksi Kamera',
+          lastCaptureUrl: null,
+          totalTidurMenitHariIni: 0,
+          lastReportDate: _todayKey,
+        ),
+      );
+    }
+
+    final list = roster.values.toList()
+      ..sort((a, b) => a.nim.compareTo(b.nim));
+    return list;
+  }
+
+  Future<void> _seedInitialFirebaseData() async {
+    final roster = await _loadRegisteredRosterAlpha();
+    for (var m in roster) {
       _studentCache[m.nim] = m;
       await _syncStudentToFirebase(m);
     }
@@ -183,61 +201,141 @@ class PresensiService {
 
   void _loadDefaultSeedData() {
     if (_studentCache.isNotEmpty) return;
-    final defaultStudents = [
-      MahasiswaPresensi(
-        nim: 'E41241919',
-        nama: 'Abiyyu Ijlal Rasib Novamatin',
-        jamKehadiran: '07:35 WIB',
-        jamKejadianTerakhir: '07:35 WIB',
-        status: 'Hadir',
-        aktivitasTerakhir: 'Memperhatikan',
-        lastCaptureUrl:
-            'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80',
-        totalTidurMenitHariIni: 0,
-        lastReportDate: _todayKey,
-      ),
-      MahasiswaPresensi(
-        nim: 'E41241859',
-        nama: 'Adelia Hanifa Saharani',
-        jamKehadiran: '07:42 WIB',
-        jamKejadianTerakhir: '07:42 WIB',
-        status: 'Hadir',
-        aktivitasTerakhir: 'Memperhatikan',
-        lastCaptureUrl:
-            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-        totalTidurMenitHariIni: 0,
-        lastReportDate: _todayKey,
-      ),
-      MahasiswaPresensi(
-        nim: 'E41242025',
-        nama: 'Muhammad Rahamadhani',
-        jamKehadiran: '07:48 WIB',
-        jamKejadianTerakhir: '07:55 WIB',
-        status: 'Terlambat',
-        aktivitasTerakhir: 'Menunduk / Tidur',
-        lastCaptureUrl:
-            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-        totalTidurMenitHariIni: 12,
-        isSleepingNow: true,
-        currentSleepSeconds: 720,
-        lastReportDate: _todayKey,
-      ),
-      MahasiswaPresensi(
-        nim: 'E41242065',
-        nama: 'Muhammad Akbar Ellia Menang',
+    const fallbackRegistered = [
+      ('E41241919', 'Abiyyu Ijlal Rasib Novamatin'),
+      ('E41241859', 'Adelia Hanifa Saharani'),
+      ('E41242025', 'Muhammad Rahamadhani'),
+      ('E41242065', 'Muhammad Akbar Ellia Menang'),
+    ];
+    for (final (nim, nama) in fallbackRegistered) {
+      _studentCache[nim] = MahasiswaPresensi(
+        nim: nim,
+        nama: nama,
         jamKehadiran: '-',
         jamKejadianTerakhir: '-',
         status: 'Alpha',
-        aktivitasTerakhir: 'Belum Terdeteksi',
+        aktivitasTerakhir: 'Menunggu Deteksi Kamera',
+        lastCaptureUrl: null,
         totalTidurMenitHariIni: 0,
         lastReportDate: _todayKey,
-      ),
-    ];
+      );
+    }
+    _notifyListeners();
+  }
 
-    for (var m in defaultStudents) {
+  /// Reset sesi presensi hari ini: bersihkan data lama/dummy di Firebase dan kembalikan semua mahasiswa ke Alpha.
+  Future<void> resetTodaySession() async {
+    final roster = await _loadRegisteredRosterAlpha();
+    _studentCache.clear();
+    for (final m in roster) {
       _studentCache[m.nim] = m;
     }
     _notifyListeners();
+
+    final db = _db;
+    if (db != null) {
+      try {
+        final Map<String, dynamic> payload = {};
+        for (final m in roster) {
+          payload[m.nim] = m.toJson();
+        }
+        await db.ref('presensi/$_todayKey/mahasiswa').set(payload).timeout(_timeout);
+      } catch (e) {
+        debugPrint('[PresensiService] resetTodaySession Firebase error: $e');
+      }
+    }
+  }
+
+  /// Sinkronisasi hasil deteksi wajah asli dari kamera Backend AI (GPU CUDA + MobileFaceNet)
+  /// ke cache lokal sekaligus menulisnya langsung ke Firebase RTDB menggunakan sesi login dosen.
+  /// Mengembalikan daftar mahasiswa yang berstatus manual override (Sakit/Izin) namun wajahnya
+  /// terdeteksi kamera agar UI dapat meminta konfirmasi dosen (Prompt H).
+  Future<List<Map<String, dynamic>>> syncFromBackendCameraDetections(
+    List<Map<String, dynamic>> backendStudents,
+  ) async {
+    final List<Map<String, dynamic>> pendingManualConfirmations = [];
+    bool changed = false;
+
+    for (final raw in backendStudents) {
+      final nim = (raw['nim'] ?? '').toString().trim();
+      if (nim.isEmpty) continue;
+
+      final existing = _studentCache[nim];
+      final incoming = MahasiswaPresensi.fromJson(raw);
+
+      // Pastikan mahasiswa baru dari database wajah backend otomatis muncul
+      if (existing == null) {
+        _studentCache[nim] = incoming;
+        await _syncStudentToFirebase(incoming);
+        changed = true;
+        continue;
+      }
+
+      // Cek apakah ada deteksi wajah asli pada mahasiswa yang sebelumnya di-override manual (Sakit/Izin)
+      if (existing.isManualOverride && raw['pending_camera_detection'] is Map) {
+        pendingManualConfirmations.add({
+          'student': existing,
+          'detection': Map<String, dynamic>.from(raw['pending_camera_detection'] as Map),
+        });
+        continue;
+      }
+
+      // Jangan timpa override manual (Sakit/Izin) dari dosen dengan status Alpha/otomatis
+      if (existing.isManualOverride) continue;
+
+      // Hanya sinkronkan jika backend benar-benar mendeteksi kehadiran wajah asli (bukan Alpha)
+      if (incoming.isAlpha) continue;
+
+      final hasNewCapture = incoming.lastCaptureUrl != null &&
+          incoming.lastCaptureUrl!.isNotEmpty &&
+          incoming.lastCaptureUrl != existing.lastCaptureUrl;
+      final statusChanged = existing.status != incoming.status && !existing.isTertidur;
+      final timeChanged = incoming.jamKejadianTerakhir != existing.jamKejadianTerakhir &&
+          incoming.jamKejadianTerakhir != '-';
+
+      if (statusChanged || hasNewCapture || timeChanged) {
+        // Gabungkan riwayat tanpa duplikasi berdasarkan ID
+        final Map<String, AttendanceHistoryItem> histMap = {
+          for (final h in existing.riwayat) h.id: h,
+        };
+        final List<AttendanceHistoryItem> newlyAddedHist = [];
+        for (final h in incoming.riwayat) {
+          if (!histMap.containsKey(h.id)) {
+            histMap[h.id] = h;
+            newlyAddedHist.add(h);
+          }
+        }
+        final mergedHistory = histMap.values.toList()
+          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+        final updated = existing.copyWith(
+          status: existing.isTertidur ? existing.status : incoming.status,
+          jamKehadiran: existing.jamKehadiran == '-'
+              ? incoming.jamKehadiran
+              : existing.jamKehadiran,
+          jamKejadianTerakhir: incoming.jamKejadianTerakhir,
+          aktivitasTerakhir: incoming.aktivitasTerakhir,
+          lastCaptureUrl: (incoming.lastCaptureUrl != null &&
+                  incoming.lastCaptureUrl!.isNotEmpty)
+              ? incoming.lastCaptureUrl
+              : existing.lastCaptureUrl,
+          riwayat: mergedHistory,
+          lastReportDate: _todayKey,
+        );
+
+        _studentCache[nim] = updated;
+        await _syncStudentToFirebase(updated);
+        for (final h in newlyAddedHist) {
+          await _saveHistoryItemToFirebase(nim, h);
+        }
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      _notifyListeners();
+    }
+    return pendingManualConfirmations;
   }
 
   // ===========================================================================
@@ -379,8 +477,7 @@ class PresensiService {
           if (isValidSleep && student.status != 'Tertidur') {
             final now = DateTime.now();
             final timeStr = DateFormat('HH:mm:ss').format(now) + ' WIB';
-            final captureUrl = student.lastCaptureUrl ??
-                'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80';
+            final captureUrl = student.lastCaptureUrl ?? '';
 
             // Simpan 1 capture CCTV per sesi tidur ke riwayat
             final historyItem = AttendanceHistoryItem(
@@ -598,13 +695,13 @@ class PresensiService {
     }
   }
 
-  // Mengambil riwayat lengkap mahasiswa dari Firebase
+  // Mengambil riwayat lengkap mahasiswa langsung dari Firebase + merge cache lokal
   Future<List<AttendanceHistoryItem>> fetchStudentHistory(
       String studentId) async {
     final student = _studentCache[studentId];
-    if (student != null && student.riwayat.isNotEmpty) {
-      return student.riwayat;
-    }
+    final Map<String, AttendanceHistoryItem> merged = {
+      for (final h in (student?.riwayat ?? <AttendanceHistoryItem>[])) h.id: h,
+    };
 
     final db = _db;
     if (db != null) {
@@ -615,17 +712,22 @@ class PresensiService {
             .timeout(_timeout);
         if (snap.exists && snap.value is Map) {
           final map = snap.value as Map;
-          final list = map.values
-              .map((v) => AttendanceHistoryItem.fromJson(
-                  Map<String, dynamic>.from(v as Map)))
-              .toList();
-          list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-          return list;
+          for (final v in map.values) {
+            if (v is Map) {
+              final item = AttendanceHistoryItem.fromJson(
+                Map<String, dynamic>.from(v),
+              );
+              merged[item.id] = item;
+            }
+          }
         }
       } catch (e) {
         debugPrint('[PresensiService] fetchHistory error: $e');
       }
     }
-    return student?.riwayat ?? [];
+
+    final list = merged.values.toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return list;
   }
 }

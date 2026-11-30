@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/attendance_history.dart';
@@ -49,6 +51,88 @@ class _EvidenceViewerState extends State<EvidenceViewer> {
         backgroundColor: const Color(0xFF10B981),
         behavior: SnackBarBehavior.floating,
       ),
+    );
+  }
+
+  Uint8List? _decodeDataUri(String url) {
+    if (!url.startsWith('data:image')) return null;
+    try {
+      final idx = url.indexOf(',');
+      if (idx == -1) return null;
+      return base64Decode(url.substring(idx + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _buildEvidenceImage(String url) {
+    if (url.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.image_not_supported_rounded, size: 48, color: Colors.white54),
+            SizedBox(height: 8),
+            Text(
+              'Foto bukti tidak tersedia',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final memBytes = _decodeDataUri(url);
+    if (memBytes != null) {
+      return Image.memory(
+        memBytes,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+      );
+    }
+
+    final sep = url.contains('?') ? '&' : '?';
+    return Image.network(
+      '$url${sep}retry=$_retryKey',
+      fit: BoxFit.contain,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return const Center(
+          child: CircularProgressIndicator(color: Colors.white),
+        );
+      },
+      errorBuilder: (context, error, stackTrace) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.broken_image_rounded,
+              size: 48,
+              color: Colors.white54,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Gagal memuat gambar bukti',
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                setState(() => _retryKey++);
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+              label: const Text('Coba Lagi', style: TextStyle(color: Colors.white)),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Colors.white54),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -126,59 +210,7 @@ class _EvidenceViewerState extends State<EvidenceViewer> {
                   minScale: 0.8,
                   maxScale: 3.5,
                   child: Center(
-                    child: item.evidenceUrl.isNotEmpty
-                        ? Image.network(
-                            '${item.evidenceUrl}?retry=$_retryKey',
-                            fit: BoxFit.contain,
-                            loadingBuilder: (context, child, progress) {
-                              if (progress == null) return child;
-                              return const Center(
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                ),
-                              );
-                            },
-                            errorBuilder: (context, error, stackTrace) {
-                              return Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.broken_image_rounded,
-                                    size: 48,
-                                    color: Colors.white54,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                    'Gagal memuat gambar bukti',
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  OutlinedButton.icon(
-                                    onPressed: () {
-                                      setState(() => _retryKey++);
-                                    },
-                                    icon: const Icon(Icons.refresh,
-                                        size: 14, color: Colors.white),
-                                    label: const Text(
-                                      'Coba Lagi',
-                                      style: TextStyle(
-                                          color: Colors.white, fontSize: 12),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(color: Colors.white54),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          )
-                        : const Text(
-                            'URL Bukti Kosong',
-                            style: TextStyle(color: Colors.white70),
-                          ),
+                    child: _buildEvidenceImage(item.evidenceUrl),
                   ),
                 ),
 

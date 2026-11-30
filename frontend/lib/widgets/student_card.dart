@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../models/mahasiswa.dart';
 import '../services/presensi_service.dart';
@@ -129,12 +131,45 @@ class StudentCard extends StatelessWidget {
     return student.status;
   }
 
-  Widget _buildAvatar() {
-    final hasCapture = student.lastCaptureUrl != null &&
-        student.lastCaptureUrl!.isNotEmpty &&
-        student.lastCaptureUrl!.startsWith('http');
+  Uint8List? _decodeDataUri(String? url) {
+    if (url == null || !url.startsWith('data:image')) return null;
+    try {
+      final commaIdx = url.indexOf(',');
+      if (commaIdx == -1) return null;
+      return base64Decode(url.substring(commaIdx + 1));
+    } catch (_) {
+      return null;
+    }
+  }
 
-    if (hasCapture) {
+  Widget _buildAvatar() {
+    final captureUrl = student.lastCaptureUrl;
+    final memBytes = _decodeDataUri(captureUrl);
+
+    if (memBytes != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 58,
+          height: 58,
+          color: const Color(0xFFE2E8F0),
+          child: Image.memory(
+            memBytes,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (context, error, stackTrace) {
+              return _buildInitialsAvatar();
+            },
+          ),
+        ),
+      );
+    }
+
+    final hasHttpCapture = captureUrl != null &&
+        captureUrl.isNotEmpty &&
+        captureUrl.startsWith('http');
+
+    if (hasHttpCapture) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Container(
@@ -142,7 +177,7 @@ class StudentCard extends StatelessWidget {
           height: 58,
           color: const Color(0xFFE2E8F0),
           child: Image.network(
-            student.lastCaptureUrl!,
+            captureUrl,
             fit: BoxFit.cover,
             loadingBuilder: (context, child, loadingProgress) {
               if (loadingProgress == null) return child;

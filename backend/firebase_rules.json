@@ -36,6 +36,18 @@
       ".write": "auth != null"
     },
 
+    "riwayat_presensi": {
+      "/* Riwayat capture CCTV & dokumen bukti kehadiran per mahasiswa */": "",
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+
+    "pelaporan_tidur_harian": {
+      "/* Arsip akumulasi durasi tidur harian per mahasiswa */": "",
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+
     "monitoring": {
       "/* Sesi monitoring kelas real-time (jumlah memperhatikan / tertidur) */": "",
       ".read": "auth != null",

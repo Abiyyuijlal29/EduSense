@@ -13,8 +13,10 @@ class ApiService {
   factory ApiService() => _instance;
   ApiService._internal();
 
-  // URL default: Cloudflare Tunnel untuk akses jarak jauh / beda jaringan
-  String baseUrl = 'https://samples-standings-jewel-executive.trycloudflare.com';
+  // URL default: localhost untuk Flutter Web / Laptop, dapat diubah dari menu pengaturan server untuk HP beda jaringan
+  String baseUrl = kIsWeb
+      ? 'http://127.0.0.1:8000'
+      : 'http://192.168.1.6:8000';
 
   UserDosen? currentUser;
   String? authToken; // Menyimpan JWT Access Token setelah login
@@ -289,18 +291,22 @@ class ApiService {
     return {'is_running': false, 'fps': 0.0};
   }
 
-  Future<bool> startCamera() async {
+  Future<Map<String, dynamic>> startCamera({int? cameraIndex}) async {
     try {
+      final query = cameraIndex != null
+          ? '?camera_index=$cameraIndex&force_restart=true'
+          : '?force_restart=true';
       final res = await http
           .post(
-            Uri.parse('$baseUrl/api/kamera/start'),
+            Uri.parse('$baseUrl/api/kamera/start$query'),
             headers: authHeaders,
           )
-          .timeout(const Duration(seconds: 4));
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return {'status': 'error', 'camera_connected': false, 'pesan': 'Gagal menghubungi server kamera'};
   }
 
   Future<bool> stopCamera() async {
@@ -315,5 +321,67 @@ class ApiService {
     } catch (_) {
       return false;
     }
+  }
+
+  // 8. Presensi Real-Time Berbasis Pengenalan Wajah Asli (Backend GPU CUDA)
+  Future<Map<String, dynamic>?> getPresensiBackendRaw() async {
+    try {
+      final res = await http
+          .get(
+            Uri.parse('$baseUrl/api/presensi'),
+            headers: authHeaders,
+          )
+          .timeout(const Duration(seconds: 3));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>> scanPresensiKamera({bool forceOverride = false}) async {
+    try {
+      final uri = Uri.parse(
+        '$baseUrl/api/presensi/scan-kamera?force_override=$forceOverride',
+      );
+      final res = await http
+          .post(uri, headers: authHeaders)
+          .timeout(const Duration(seconds: 8));
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200) {
+        return body;
+      }
+      return {
+        'status': 'error',
+        'pesan': body['detail']?.toString() ?? 'Gagal memindai wajah dari kamera.',
+      };
+    } catch (e) {
+      return {
+        'status': 'error',
+        'pesan': 'Server kamera AI tidak terjangkau ($baseUrl). Pastikan backend FastAPI berjalan.',
+      };
+    }
+  }
+
+  Future<bool> resetPresensiBackend() async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/api/presensi/reset'),
+            headers: authHeaders,
+          )
+          .timeout(const Duration(seconds: 4));
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String getCameraFrameUrl() {
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final tokenPart = (authToken != null && authToken!.isNotEmpty)
+        ? '&token=$authToken'
+        : '';
+    return '$baseUrl/api/kamera/frame?t=$ts$tokenPart';
   }
 }
