@@ -192,7 +192,7 @@ class CameraManager:
         for backend in backends:
             cap = cv2.VideoCapture(source, backend)
             if cap is not None and cap.isOpened():
-                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))  # type: ignore[attr-defined]
                 cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
                 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
                 cap.set(cv2.CAP_PROP_FPS, 30)
@@ -1297,13 +1297,11 @@ def update_telemetri_iot(req: IoTTelemetryRequest):
     """
     ENDPOINT TELEMETRI PERANGKAT KERAS IOT (ESP32).
     Menerima data suhu dan kelembaban dari sensor DHT22.
-    Otomatis mengatur kecepatan kipas bila mode 'Auto' dan mengembalikan instruksi ke ESP32.
+    Mode & kecepatan kipas dari ESP32 TIDAK menimpa perintah dari aplikasi
+    (hanya diubah lewat /api/iot/kontrol-kipas dari aplikasi).
     """
     iot_state["suhu"] = round(float(req.suhu), 1)
     iot_state["kelembaban"] = round(float(req.kelembaban), 1)
-
-    if req.mode_kipas:
-        iot_state["mode_kipas"] = req.mode_kipas
 
     if iot_state["mode_kipas"] == "Auto":
         suhu = iot_state["suhu"]
@@ -1319,13 +1317,14 @@ def update_telemetri_iot(req: IoTTelemetryRequest):
         else:
             iot_state["kecepatan_kipas"] = 3
             iot_state["status_ruangan"] = "Panas (Maksimal)"
-    elif req.kecepatan_kipas is not None:
-        iot_state["kecepatan_kipas"] = req.kecepatan_kipas
-        iot_state["status_ruangan"] = f"Manual Level {req.kecepatan_kipas}"
 
-    # Sinkronisasi ke Firebase RTDB
-    sync_to_firebase("iot", iot_state)
-    sync_to_firebase("iot_ruangan/ruang_lab", iot_state)
+    # Sinkronisasi ke Firebase RTDB: hanya data sensor, agar perintah app tidak tertimpa
+    data_sensor = {
+        "suhu": iot_state["suhu"],
+        "kelembaban": iot_state["kelembaban"]
+    }
+    sync_to_firebase("iot", data_sensor)
+    sync_to_firebase("iot_ruangan/ruang_lab", data_sensor)
 
     return {
         "status": "success",
@@ -1404,24 +1403,6 @@ def stop_camera(current_user: dict = Depends(get_current_user)):
     """Menghentikan live feed kamera (Memerlukan JWT Token)."""
     camera_manager.stop()
     return {"status": "success", "is_running": False, "pesan": "Kamera dimatikan"}
-
-
-def get_optional_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
-    token_query: Optional[str] = Query(None, alias="token")
-) -> Optional[dict]:
-    raw_token = None
-    if credentials:
-        raw_token = credentials.credentials
-    elif token_query:
-        raw_token = token_query
-
-    if raw_token:
-        try:
-            return verify_token(raw_token)
-        except Exception:
-            pass
-    return None
 
 
 @app.get("/api/kamera/frame", tags=["Kamera CCTV"])

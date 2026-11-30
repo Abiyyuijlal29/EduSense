@@ -231,15 +231,12 @@ class ApiService {
       }
     } catch (_) {}
 
-    return fbState ??
-        apiState ??
-        IoTState(
-          suhu: 28.5,
-          kelembaban: 64.0,
-          modeKipas: mode,
-          kecepatanKipas: kecepatan,
-          statusRuangan: mode == 'Auto' ? 'Otomatis Suhu' : 'Manual Dosen',
-        );
+    if (apiState != null) return apiState;
+    if (fbState != null) return fbState;
+    throw StateError(
+      'Perintah kipas gagal dikirim ke Firebase dan server. '
+      'Periksa koneksi aplikasi dan server.',
+    );
   }
 
   // 6. Jalankan Deteksi Tidur Langsung (Inference)
