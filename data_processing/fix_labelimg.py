@@ -44,6 +44,7 @@ def main():
         import labelImg
         import libs.canvas as canvas_mod
         import libs.shape as shape_mod
+        import libs.yolo_io as yolo_io_mod
     except ImportError as e:
         print(f"[ERROR] Gagal mengimpor labelImg: {e}")
         print("Pastikan labelImg sudah terpasang: pip install labelImg")
@@ -52,6 +53,7 @@ def main():
     labelimg_py = os.path.join(os.path.dirname(labelImg.__file__), "labelImg.py")
     canvas_py = canvas_mod.__file__
     shape_py = shape_mod.__file__
+    yolo_io_py = yolo_io_mod.__file__
 
     # 1. Patch libs/canvas.py (crash saat menggambar bounding box & crosshair)
     patch_file(
@@ -83,7 +85,7 @@ def main():
         ],
     )
 
-    # 3. Patch labelImg/labelImg.py (crash saat scroll & zoom gambar)
+    # 3. Patch labelImg/labelImg.py (crash saat scroll, zoom, & sinkronisasi kelas YOLO)
     patch_file(
         labelimg_py,
         [
@@ -103,11 +105,56 @@ def main():
                 "v_bar.setValue(new_v_bar_value)",
                 "v_bar.setValue(int(new_v_bar_value))",
             ),
+            (
+                "        t_yolo_parse_reader = YoloReader(txt_path, self.image)\n"
+                "        shapes = t_yolo_parse_reader.get_shapes()",
+                "        t_yolo_parse_reader = YoloReader(txt_path, self.image)\n"
+                "        for cls in t_yolo_parse_reader.classes:\n"
+                "            if cls and cls not in self.label_hist:\n"
+                "                self.label_hist.append(cls)\n"
+                "        shapes = t_yolo_parse_reader.get_shapes()",
+            ),
         ],
     )
 
-    # 4. Pastikan classes.txt memiliki 2 kelas sesuai dataset.yaml (0: wajah, 1: head_down)
-    base_dir = os.path.dirname(os.path.abspath(__file__))
+    # 4. Patch libs/yolo_io.py (cegah YOLOWriter menghapus kelas dari classes.txt saat save)
+    patch_file(
+        yolo_io_py,
+        [
+            (
+                '        if target_file is None:\n'
+                '            out_file = open(\n'
+                '            self.filename + TXT_EXT, \'w\', encoding=ENCODE_METHOD)\n'
+                '            classes_file = os.path.join(os.path.dirname(os.path.abspath(self.filename)), "classes.txt")\n'
+                '            out_class_file = open(classes_file, \'w\')\n'
+                '\n'
+                '        else:\n'
+                '            out_file = codecs.open(target_file, \'w\', encoding=ENCODE_METHOD)\n'
+                '            classes_file = os.path.join(os.path.dirname(os.path.abspath(target_file)), "classes.txt")\n'
+                '            out_class_file = open(classes_file, \'w\')',
+                '        if target_file is None:\n'
+                '            out_file = open(\n'
+                '            self.filename + TXT_EXT, \'w\', encoding=ENCODE_METHOD)\n'
+                '            classes_file = os.path.join(os.path.dirname(os.path.abspath(self.filename)), "classes.txt")\n'
+                '        else:\n'
+                '            out_file = codecs.open(target_file, \'w\', encoding=ENCODE_METHOD)\n'
+                '            classes_file = os.path.join(os.path.dirname(os.path.abspath(target_file)), "classes.txt")\n'
+                '\n'
+                '        if os.path.exists(classes_file):\n'
+                '            with open(classes_file, \'r\', encoding=ENCODE_METHOD) as existing_f:\n'
+                '                existing_classes = [line.strip() for line in existing_f if line.strip()]\n'
+                '            for c in class_list:\n'
+                '                if c not in existing_classes:\n'
+                '                    existing_classes.append(c)\n'
+                '            class_list = existing_classes\n'
+                '\n'
+                '        out_class_file = open(classes_file, \'w\', encoding=ENCODE_METHOD)',
+            ),
+        ],
+    )
+
+    # 5. Pastikan classes.txt memiliki 2 kelas sesuai dataset.yaml (0: wajah, 1: head_down)
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     classes_content = "wajah\nhead_down\n"
     target_dirs = [
         os.path.join(base_dir, "dataset", "raw", "dataset_cctv_tersaring"),
@@ -125,7 +172,7 @@ def main():
             print(f"[OK] classes.txt diperbarui: {classes_path}")
 
     print("\nSelesai! Sekarang jalankan perintah berikut untuk membuka LabelImg:")
-    print('  labelImg "dataset/raw/dataset_cctv_tersaring" "dataset/raw/dataset_cctv_tersaring/classes.txt"')
+    print('  labelImg "dataset/raw/dataset_cctv_tersaring" "dataset/raw/predefined_classes.txt"')
 
 
 if __name__ == "__main__":

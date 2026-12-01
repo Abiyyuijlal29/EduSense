@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laporan &amp; Panduan Presentasi Computer Vision — EduSense (4 Pembicara)</title>
+  <style>
+    :root {
+      --primary: #1d4ed8;
+      --primary-dark: #1e3a8a;
+      --primary-light: #eff6ff;
+      --accent: #0284c7;
+      --c1: #0284c7; /* Orang 1: Biru */
+      --c2: #7c3aed; /* Orang 2: Ungu */
+      --c3: #059669; /* Orang 3: Hijau */
+      --c4: #d97706; /* Orang 4: Oranye */
+      --text: #1e293b;
+      --muted: #475569;
+      --light: #64748b;
+      --border: #cbd5e1;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+    }
+
+    @page {
+      size: A4;
+      margin: 16mm 15mm 18mm 15mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.58;
+      font-size: 13.5px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* Floating action bar (screen only) */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+    }
+    .toolbar-title {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.2px;
+    }
+    .toolbar-btn {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .toolbar-btn:hover {
+      background: #1d4ed8;
+    }
+
+    .page-wrap {
+      max-width: 960px;
+      margin: 24px auto 48px;
+      background: var(--card);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    /* COVER PAGE */
+    .cover {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0369a1 100%);
+      color: #ffffff;
+      padding: 56px 52px 48px;
+      position: relative;
+      page-break-after: always;
+      break-after: page;
+    }
+    .cover-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #e0f2fe;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+    }
+    .cover h1 {
+      font-size: 30px;
+      line-height: 1.24;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .cover .subtitle {
+      font-size: 15.5px;
+      color: #cbd5e1;
+      max-width: 720px;
+      margin-bottom: 32px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+    .kpi-card {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      padding: 14px 12px;
+    }
+    .kpi-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #38bdf8;
+      margin-bottom: 2px;
+    }
+    .kpi-lbl {
+      font-size: 11px;
+      color: #e2e8f0;
+      line-height: 1.35;
+    }
+    .cover-team {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin-bottom: 28px;
+    }
+    .cover-team h3 {
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #93c5fd;
+      margin-bottom: 12px;
+    }
+    .team-cols {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 20px;
+      font-size: 12.8px;
+    }
+    .team-item strong {
+      color: #ffffff;
+      display: block;
+      margin-bottom: 2px;
+    }
+    .team-item span {
+      color: #cbd5e1;
+      font-size: 11.8px;
+    }
+    .cover-footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      padding-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+
+    /* MAIN CONTENT */
+    .content {
+      padding: 36px 46px 48px;
+    }
+
+    h2.chapter {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--primary-dark);
+      border-bottom: 2.5px solid var(--primary);
+      padding-bottom: 7px;
+      margin: 28px 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    h2.chapter:first-child {
+      margin-top: 0;
+    }
+    .chapter-tag {
+      display: inline-block;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 4px;
+      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .bg-c1 { background: var(--c1); }
+    .bg-c2 { background: var(--c2); }
+    .bg-c3 { background: var(--c3); }
+    .bg-c4 { background: var(--c4); }
+    .bg-dark { background: #1e293b; }
+
+    h3.section {
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 18px 0 10px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+
+    p {
+      margin-bottom: 9px;
+    }
+
+    ul, ol {
+      margin: 6px 0 10px 20px;
+    }
+    li {
+      margin-bottom: 4px;
+    }
+
+    code {
+      font-family: Consolas, "Cascadia Code", "Courier New", monospace;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12px;
+      border: 1px solid #e2e8f0;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 11.8px;
+    }
+    tr {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 5.5px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #1e3a8a;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .center { text-align: center; }
+
+    /* Diagrams */
+    .diagram-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin: 12px 0 18px;
+      text-align: center;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .diagram-caption {
+      font-size: 11.5px;
+      color: var(--light);
+      margin-top: 6px;
+      font-style: italic;
+    }
+
+    /* Slide Cards */
+    .slide-card {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 7px;
+      padding: 13px 16px;
+      margin-bottom: 13px;
+      background: #ffffff;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .slide-card.p1 { border-left-color: var(--c1); }
+    .slide-card.p2 { border-left-color: var(--c2); }
+    .slide-card.p3 { border-left-color: var(--c3); }
+    .slide-card.p4 { border-left-color: var(--c4); }
+
+    .slide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      border-bottom: 1px dashed #e2e8f0;
+      padding-bottom: 6px;
+    }
+    .slide-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: #0f172a;
+    }
+    .slide-num {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .slide-meta {
+      margin-top: 8px;
+      padding: 8px 11px;
+      background: #f8fafc;
+      border-radius: 5px;
+      font-size: 12.2px;
+      border: 1px solid #e2e8f0;
+    }
+    .slide-meta strong {
+      color: #1e3a8a;
+    }
+    .notes-quote {
+      font-style: italic;
+      color: #334155;
+    }
+
+    /* Math & Formula Boxes */
+    .math-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #334155;
+      border-radius: 7px;
+      padding: 13px 16px;
+      margin: 12px 0 14px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .math-box h4 {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 7px;
+    }
+    .eq {
+      font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+      font-size: 14px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 8px 12px;
+      margin: 7px 0;
+      text-align: center;
+      color: #0f172a;
+      overflow-x: visible;
+    }
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 3px;
+      line-height: 1.15;
+    }
+    .frac .num {
+      border-bottom: 1.2px solid #0f172a;
+      padding: 0 4px 1px;
+    }
+    .frac .den {
+      padding: 1px 4px 0;
+    }
+    table.matrix {
+      width: auto;
+      display: inline-table;
+      vertical-align: middle;
+      border-left: 2px solid #0f172a;
+      border-right: 2px solid #0f172a;
+      border-radius: 4px;
+      padding: 2px 6px;
+      margin: 0 6px;
+    }
+    table.matrix td {
+      border: none;
+      background: transparent !important;
+      padding: 1px 8px;
+      text-align: center;
+      font-family: "Cambria Math", Georgia, serif;
+      font-size: 13.5px;
+    }
+
+    .highlight-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .metric-pill {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .metric-pill .m-val {
+      font-size: 16px;
+      font-weight: 800;
+      color: #1e40af;
+    }
+    .metric-pill .m-lbl {
+      font-size: 11px;
+      color: #334155;
+    }
+
+    .callout {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-left: 4px solid #d97706;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 10px 0;
+      font-size: 12.5px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+
+    /* Confusion Matrix special styling */
+    .cm-tp {
+      background: #dcfce7 !important;
+      font-weight: 800;
+      color: #166534;
+    }
+    .cm-fp {
+      background: #fef2f2 !important;
+      color: #991b1b;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        font-size: 11.8px;
+      }
+      .toolbar {
+        display: none !important;
+      }
+      .page-wrap {
+        max-width: 100%;
+        margin: 0;
+        box-shadow: none;
+        border-radius: 0;
+      }
+      .cover {
+        min-height: 255mm;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        border-radius: 0;
+      }
+      .content {
+        padding: 4px 2px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Screen Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-title">Laporan &amp; Panduan Presentasi Computer Vision — Proyek EduSense</div>
+    <button class="toolbar-btn" onclick="window.print()">Cetak / Unduh PDF</button>
+  </div>
+
+  <div class="page-wrap">
+
+    <!-- ==================== COVER PAGE ==================== -->
+    <section class="cover">
+      <div>
+        <div class="cover-badge">Laporan Teknis &amp; Panduan Presentasi Tim (4 Pembicara)</div>
+        <h1>Pengolahan Citra &amp; Computer Vision pada Sistem Smart Classroom EduSense</h1>
+        <p class="subtitle">
+          Dokumentasi End-to-End dari Akuisisi Input Citra, Preprocessing Dataset, Deteksi Perilaku (YOLO26s),
+          Pengenalan Wajah (MobileFaceNet ONNX + NumPy Manual), hingga Post-Processing &amp; Output Real-Time di Aplikasi Mobile Flutter.
+        </p>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-val">1.787</div>
+            <div class="kpi-lbl">Citra Dataset Bersih (Block-Temporal Split)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val">98,40%</div>
+            <div class="kpi-lbl">Akurasi Klasifikasi YOLO26s (Recall Tidur 99,19%)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val">512-D</div>
+            <div class="kpi-lbl">Embedding MobileFaceNet + Cosine Similarity Manual</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val">16 Slide</div>
+            <div class="kpi-lbl">Pembagian Seimbang 4 Slide per Pembicara</div>
+          </div>
+        </div>
+
+        <div class="cover-team">
+          <h3>Struktur Pembagian Presentasi Tim (Input → Output)</h3>
+          <div class="team-cols">
+            <div class="team-item">
+              <strong>Pembicara 1 (Slide 1 – 4)</strong>
+              <span>Input Kamera, Filter Blur Laplacian, Unstacking, Auto-Labeling &amp; Split Data</span>
+            </div>
+            <div class="team-item">
+              <strong>Pembicara 2 (Slide 5 – 8)</strong>
+              <span>Augmentasi Citra, Arsitektur YOLO26s, Komparasi Model &amp; Evaluasi Confusion Matrix</span>
+            </div>
+            <div class="team-item">
+              <strong>Pembicara 3 (Slide 9 – 12)</strong>
+              <span>Dual Haar Cascade (strict_live), MobileFaceNet ONNX 512-D &amp; Aljabar Linier NumPy</span>
+            </div>
+            <div class="team-item">
+              <strong>Pembicara 4 (Slide 13 – 16)</strong>
+              <span>Filter Temporal Tidur 3×2, Asosiasi Spasial, Rendering HUD, MJPEG &amp; Output Flutter</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cover-footer">
+        <span><strong>Proyek:</strong> EduSense — Smart Classroom Vision AI &amp; IoT</span>
+        <span><strong>Versi Model Aktif:</strong> YOLO26s (best.pt) &amp; MobileFaceNet ONNX</span>
+      </div>
+    </section>
+
+    <!-- ==================== CONTENT ==================== -->
+    <main class="content">
+
+      <!-- BAB 1 -->
+      <h2 class="chapter"><span class="chapter-tag bg-dark">Bab 1</span> Ringkasan Alur End-to-End &amp; Pembagian Tugas Tim</h2>
+      <p>
+        Dokumen ini menyusun seluruh komponen <strong>Pengolahan Citra (Image Processing)</strong> dan
+        <strong>Computer Vision</strong> pada proyek <strong>EduSense</strong> secara runtut dari tahap
+        <em>Input</em> hingga <em>Output</em> agar mudah dipelajari dan dipresentasikan oleh 4 orang pembicara.
+        Seluruh rumus, parameter, dan metrik pada laporan ini diambil langsung dari kode aktual proyek.
+      </p>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 880 215" width="100%" xmlns="http://www.w3.org/2000/svg" style="max-width: 860px;">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+            </marker>
+          </defs>
+          <!-- Input -->
+          <rect x="8" y="68" width="142" height="78" rx="8" fill="#0f172a" />
+          <text x="79" y="92" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">INPUT KAMERA</text>
+          <text x="79" y="110" text-anchor="middle" fill="#ffffff" font-size="11">Webcam / CCTV</text>
+          <text x="79" y="126" text-anchor="middle" fill="#cbd5e1" font-size="10">640×480 • 30 FPS</text>
+
+          <!-- Orang 1 -->
+          <rect x="178" y="10" width="175" height="82" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" />
+          <text x="265" y="30" text-anchor="middle" fill="#0369a1" font-size="11" font-weight="700">ORANG 1 (Slide 1–4)</text>
+          <text x="265" y="47" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="600">Preprocessing &amp; Dataset</text>
+          <text x="265" y="63" text-anchor="middle" fill="#334155" font-size="9.8">Laplacian Blur • Unstacking</text>
+          <text x="265" y="77" text-anchor="middle" fill="#334155" font-size="9.8">Auto-Label • Split 1.787 Citra</text>
+
+          <!-- Orang 2 -->
+          <rect x="385" y="10" width="215" height="82" rx="8" fill="#f3e8ff" stroke="#7c3aed" stroke-width="2" />
+          <text x="492" y="30" text-anchor="middle" fill="#6d28d9" font-size="11" font-weight="700">ORANG 2 (Slide 5–8)</text>
+          <text x="492" y="47" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="600">Deteksi Perilaku (YOLO26s)</text>
+          <text x="492" y="63" text-anchor="middle" fill="#334155" font-size="9.8">Augmentasi • C3k2+PSA+one2one</text>
+          <text x="492" y="77" text-anchor="middle" fill="#334155" font-size="9.8">wajah vs head_down • Acc 98,40%</text>
+
+          <!-- Orang 3 -->
+          <rect x="385" y="120" width="215" height="82" rx="8" fill="#dcfce7" stroke="#059669" stroke-width="2" />
+          <text x="492" y="140" text-anchor="middle" fill="#047857" font-size="11" font-weight="700">ORANG 3 (Slide 9–12)</text>
+          <text x="492" y="157" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="600">Face Recognition (Presensi)</text>
+          <text x="492" y="173" text-anchor="middle" fill="#334155" font-size="9.8">Dual Haar (IoU≥0.35, σ≥22)</text>
+          <text x="492" y="187" text-anchor="middle" fill="#334155" font-size="9.8">MobileFaceNet 512-D + NumPy</text>
+
+          <!-- Orang 4 -->
+          <rect x="635" y="56" width="235" height="102" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="2" />
+          <text x="752" y="76" text-anchor="middle" fill="#b45309" font-size="11" font-weight="700">ORANG 4 (Slide 13–16)</text>
+          <text x="752" y="93" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="600">Post-Processing &amp; Output</text>
+          <text x="752" y="110" text-anchor="middle" fill="#334155" font-size="9.8">Filter Temporal 3×2 &amp; Spasial</text>
+          <text x="752" y="124" text-anchor="middle" fill="#334155" font-size="9.8">HUD Blending • Auto-Crop &lt;15 KB</text>
+          <text x="752" y="138" text-anchor="middle" fill="#334155" font-size="9.8">MJPEG Stream → Firebase → Flutter</text>
+
+          <!-- Arrows -->
+          <line x1="150" y1="88" x2="176" y2="58" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)" />
+          <line x1="353" y1="51" x2="383" y2="51" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)" />
+          <path d="M 150 112 L 265 112 L 265 161 L 383 161" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)" />
+          <path d="M 150 100 L 368 100 L 368 72 L 383 72" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arrow)" />
+          <line x1="600" y1="56" x2="633" y2="88" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)" />
+          <line x1="600" y1="158" x2="633" y2="128" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)" />
+        </svg>
+        <div class="diagram-caption">Gambar 1.1 — Alur Pipeline Pengolahan Citra &amp; Computer Vision EduSense (Input → Output) dan Pembagian 4 Pembicara.</div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 11%;">Pembicara</th>
+            <th style="width: 9%;" class="center">Slide</th>
+            <th style="width: 24%;">Fokus Tahap Pipeline</th>
+            <th style="width: 44%;">File Kode Utama yang Menjadi Bukti</th>
+            <th style="width: 12%;" class="center">Estimasi</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Orang 1</strong></td>
+            <td class="center">1 – 4</td>
+            <td>Input Kamera, Pembersihan Citra &amp; Persiapan Dataset</td>
+            <td><code>data_processing/clean_wajah.py</code>, <code>fix_dataset.py</code>, <code>clean_cctv.py</code>, <code>auto_label.py</code>, <code>auto_label_pose.py</code>, <code>bbox_reviewer.py</code>, <code>training/split_data.py</code></td>
+            <td class="center">±3–4 mnt</td>
+          </tr>
+          <tr>
+            <td><strong>Orang 2</strong></td>
+            <td class="center">5 – 8</td>
+            <td>Deteksi Perilaku Kelas (Augmentasi, YOLO26s &amp; Evaluasi)</td>
+            <td><code>training/train_config.yaml</code>, <code>train_yolo.py</code>, <code>train_compare.py</code>, <code>hitung_akurasi_matriks.py</code>, <code>backend/models/best.pt</code></td>
+            <td class="center">±3–4 mnt</td>
+          </tr>
+          <tr>
+            <td><strong>Orang 3</strong></td>
+            <td class="center">9 – 12</td>
+            <td>Pengenalan Wajah / Face Recognition Presensi</td>
+            <td><code>backend/face_recognizer_manual.py</code>, <code>register_wajah.py</code>, <code>test_presensi_kamera_realtime.py</code>, <code>backend/models/mobilefacenet.onnx</code></td>
+            <td class="center">±3–4 mnt</td>
+          </tr>
+          <tr>
+            <td><strong>Orang 4</strong></td>
+            <td class="center">13 – 16</td>
+            <td>Post-Processing Real-Time, Streaming &amp; Output Flutter</td>
+            <td><code>backend/api_server.py</code>, <code>test_kamera_realtime.py</code>, <code>frontend/lib/screens/monitoring_screen.dart</code>, <code>presensi_screen.dart</code>, <code>registrasi_wajah_screen.dart</code></td>
+            <td class="center">±3–4 mnt</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- BAB 2 -->
+      <h2 class="chapter"><span class="chapter-tag bg-dark">Bab 2</span> Referensi Lengkap Framework, Library &amp; Model AI</h2>
+
+      <h3 class="section">2.1 Framework &amp; Library yang Digunakan</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 21%;">Framework / Library</th>
+            <th style="width: 13%;">Versi</th>
+            <th>Peran Teknis Spesifik di Proyek EduSense</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>OpenCV</strong><br /><code>opencv-python</code></td>
+            <td><code>&gt;= 4.8.0</code></td>
+            <td>Tulang punggung pengolahan citra: akuisisi kamera (<code>VideoCapture</code>), konversi ruang warna (<code>cvtColor</code>), <em>resize</em> (<code>INTER_AREA</code>), operator ketajaman <strong>Laplacian</strong>, <em>Histogram Equalization</em>, detektor <strong>Haar Cascade</strong>, inferensi ONNX (<code>cv2.dnn</code>), normalisasi tensor (<code>blobFromImage</code>), rendering BBox/HUD (<code>addWeighted</code>), dan kompresi JPEG (<code>imencode</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>Ultralytics</strong><br /><code>ultralytics</code></td>
+            <td><code>&gt;= 8.3.0</code></td>
+            <td>Framework Deep Learning keluarga YOLO: pelatihan model (<code>model.train</code>), augmentasi citra otomatis, komparasi YOLOv5s / YOLOv8s / YOLO26s, estimasi pose (<code>yolov8s-pose.pt</code>), dan inferensi real-time (<code>model.predict</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>PyTorch + CUDA</strong><br /><code>torch</code></td>
+            <td>Backend Ultralytics</td>
+            <td>Mesin tensor di balik Ultralytics. Mengaktifkan akselerasi GPU NVIDIA (<strong>CUDA</strong> / opsional FP16), <code>torch.inference_mode()</code> agar hemat VRAM, serta <em>fallback</em> otomatis ke CPU.</td>
+          </tr>
+          <tr>
+            <td><strong>ONNX via OpenCV DNN</strong></td>
+            <td>Format <code>.onnx</code></td>
+            <td>Format portabel model <strong>MobileFaceNet</strong> (<code>mobilefacenet.onnx</code>). Memungkinkan inferensi CNN ekstraksi fitur wajah super ringan tanpa TensorFlow maupun DeepFace.</td>
+          </tr>
+          <tr>
+            <td><strong>NumPy</strong><br /><code>numpy</code></td>
+            <td><code>&gt;= 1.24.0</code></td>
+            <td>Representasi matriks piksel 3D <code>(H, W, 3)</code>, statistik citra (<code>mean</code>, <code>std</code>, <code>var</code>), penyusunan panel 3-in-1 (<code>hstack</code>/<code>vstack</code>), serta <strong>komputasi aljabar linier manual</strong>: L2-Norm, Centroid, Cosine Similarity (<code>np.dot</code>), Euclidean Distance, dan cache <code>.npz</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>FastAPI &amp; Uvicorn</strong></td>
+            <td><code>&gt;= 0.100.0</code></td>
+            <td>Backend REST API asinkron (<code>api_server.py</code>) dengan multithreading kamera (<code>threading.Lock</code>), streaming MJPEG (<code>StreamingResponse</code>), keamanan JWT, dan validasi Pydantic v2.</td>
+          </tr>
+          <tr>
+            <td><strong>Firebase RTDB &amp; Flutter</strong></td>
+            <td>Cloud &amp; Mobile</td>
+            <td>Sinkronisasi real-time status fokus/tidur, kehadiran mahasiswa, dan bukti foto Base64 (&lt;15 KB) langsung ke antarmuka mobile/web dosen.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3 class="section">2.2 Ringkasan 4 Model Computer Vision dalam Proyek</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 5%;" class="center">No</th>
+            <th style="width: 22%;">Nama Model</th>
+            <th style="width: 23%;">File Bobot &amp; Ukuran</th>
+            <th style="width: 25%;">Tugas Utama</th>
+            <th style="width: 25%;">Input → Output</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="center"><strong>1</strong></td>
+            <td><strong>YOLO26s</strong><br /><em>(Model Utama Aktif)</em></td>
+            <td><code>backend/models/best.pt</code><br />(~20,3 MB • <code>yolo26s.yaml</code>)<br />~9,5M param • 20,9 GFLOPs</td>
+            <td>Deteksi perilaku kelas: <code>0: wajah</code> (fokus) &amp; <code>1: head_down</code> (tertidur). <em>(Fallback darurat <code>yolov8n.pt</code> jika <code>best.pt</code> hilang)</em>.</td>
+            <td>RGB <code>640×640</code> (CUDA) / <code>320×320</code> (CPU) → <code>[x1, y1, x2, y2, conf, cls]</code></td>
+          </tr>
+          <tr>
+            <td class="center"><strong>2</strong></td>
+            <td><strong>YOLOv8s-Pose</strong><br /><em>(Offline Preprocessing)</em></td>
+            <td><code>yolov8s-pose.pt</code></td>
+            <td>Estimasi 17 keypoint tubuh (mata, hidung, bahu) untuk <em>auto-labeling</em> dataset <code>wajah</code> vs <code>head_down</code>.</td>
+            <td>Citra CCTV <code>640×640</code> → BBox orang + 17 titik keypoint <code>(x, y, conf)</code></td>
+          </tr>
+          <tr>
+            <td class="center"><strong>3</strong></td>
+            <td><strong>Haar Cascade</strong><br /><em>(Viola-Jones)</em></td>
+            <td><code>haarcascade_frontalface_</code><br /><code>alt2 / default / alt.xml</code></td>
+            <td>Deteksi wajah frontal jarak dekat pada presensi live (<code>strict_live</code>) &amp; registrasi sampel wajah API.</td>
+            <td>Grayscale <code>(H, W)</code> → Koordinat wajah <code>(x, y, w, h)</code></td>
+          </tr>
+          <tr>
+            <td class="center"><strong>4</strong></td>
+            <td><strong>MobileFaceNet</strong><br /><em>(Deep Metric Learning)</em></td>
+            <td><code>backend/models/mobilefacenet.onnx</code><br />(~13,6 MB)</td>
+            <td>Ekstraksi ciri biometrik wajah mahasiswa menjadi vektor numerik unik untuk presensi.</td>
+            <td>Crop wajah RGB <code>112×112</code> ternormalisasi <code>[-1, 1]</code> → Vektor <strong>512-D</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- ==================== BAB 3: ORANG 1 ==================== -->
+      <div class="page-break"></div>
+      <h2 class="chapter"><span class="chapter-tag bg-c1">Orang 1 • Slide 1–4</span> Input Citra, Preprocessing &amp; Persiapan Dataset</h2>
+
+      <h3 class="section">3.1 Rincian Slide Presentasi (Orang 1)</h3>
+
+      <div class="slide-card p1">
+        <div class="slide-header">
+          <span class="slide-title">Judul &amp; Peta End-to-End Computer Vision EduSense</span>
+          <span class="slide-num">SLIDE 1</span>
+        </div>
+        <ul>
+          <li><strong>Judul:</strong> Pengolahan Citra &amp; Computer Vision pada Sistem Smart Classroom <em>EduSense</em>.</li>
+          <li><strong>Alur 4 Tahap (Input → Output):</strong> (1) Input &amp; Preprocessing → (2) Deteksi Perilaku YOLO26s → (3) Pengenalan Wajah MobileFaceNet → (4) Post-Processing &amp; Output Mobile.</li>
+          <li><strong>Dua Pertanyaan Kunci:</strong> <em>"Siapa mahasiswanya?"</em> (Presensi) &amp; <em>"Apa perilakunya?"</em> (Fokus vs Tidur).</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Diagram alur 4 blok warna (Gambar 1.1).<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Selamat pagi/siang Bapak/Ibu. Kami memaparkan alur pengolahan citra dan computer vision pada EduSense secara runtut dari input kamera sampai output di aplikasi dosen, yang dibagi menjadi 4 bagian oleh 4 pembicara."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p1">
+        <div class="slide-header">
+          <span class="slide-title">Akuisisi Input Video &amp; Validasi Kualitas Frame Kamera</span>
+          <span class="slide-num">SLIDE 2</span>
+        </div>
+        <ul>
+          <li><strong>Akuisisi Multi-Sumber (<code>CameraManager</code>):</strong> Webcam laptop/USB (<code>CAP_DSHOW</code>/<code>CAP_MSMF</code>) dan IP Camera RTSP/HTTP (<code>CAP_FFMPEG</code>).</li>
+          <li><strong>Standardisasi Input:</strong> Resolusi diseragamkan ke <strong><code>640×480</code> piksel</strong>, 30 FPS, <code>BUFFERSIZE = 1</code> untuk latensi minimal.</li>
+          <li><strong>Deteksi <em>Black Frame</em>:</strong> Diperiksa tiap 10 frame; jika <code>mean(frame) &lt; 3.0</code> selama ≥ 3 kali berturut-turut → peringatan kamera tertutup &amp; hentikan presensi palsu.</li>
+          <li><strong>Metrik Fokus Real-Time:</strong> Pengukuran ketajaman gambar dengan <strong>Variance of Laplacian</strong> pada <code>test_kamera_realtime.py</code>.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Screenshot kamera aktif normal vs contoh peringatan kamera hitam/tertutup.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Pada tahap input, setiap frame diseragamkan ke 640×480 piksel. Sistem juga otomatis memeriksa rata-rata intensitas piksel agar kamera yang tertutup tidak diproses sebagai data palsu."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p1">
+        <div class="slide-header">
+          <span class="slide-title">Pembersihan Citra Dataset: Filter Blur &amp; Unstacking Geometris</span>
+          <span class="slide-num">SLIDE 3</span>
+        </div>
+        <ul>
+          <li><strong>1. Filter Blur Dataset Wajah (<code>clean_wajah.py</code>):</strong> Konversi BGR → Grayscale → hitung <strong>Variance of Laplacian</strong> → buang foto dengan skor <code>≤ 100.0</code> → sampling merata maks. <strong>15 foto tertajam</strong> per mahasiswa.</li>
+          <li><strong>2. Temporal Subsampling CCTV (<code>clean_cctv.py</code>):</strong> Menyaring 1 setiap 10 frame rekaman video untuk mengurangi duplikasi.</li>
+          <li><strong>3. Perbaikan Citra Bertumpuk (<code>fix_dataset.py</code>):</strong> 716 citra awal bertumpuk vertikal (<code>368×416</code>) → dipotong paruh atas menjadi <code>368×208</code>, box paruh bawah (<code>yc ≥ 0.5</code>) dibuang, dan koordinat paruh atas dikalibrasi ulang (<code>y_baru = 2y</code>, <code>h_baru = 2h</code>).</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Gambar <em>before–after</em> citra bertumpuk <code>368×416 → 368×208</code> + perbandingan foto blur vs tajam.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Kualitas model AI bergantung pada kebersihan data. Kami membuang foto wajah blur memakai operator Laplacian dan memperbaiki 716 citra CCTV bertumpuk beserta kalibrasi ulang koordinat kotak labelnya."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p1">
+        <div class="slide-header">
+          <span class="slide-title">Auto-Labeling Multi-Metode &amp; Block-Temporal Split (1.787 Citra)</span>
+          <span class="slide-num">SLIDE 4</span>
+        </div>
+        <ul>
+          <li><strong>3 Tahap Auto-Labeling (<code>0: wajah</code>, <code>1: head_down</code>):</strong>
+            (a) <strong>Haar Cascade</strong> (<code>auto_label.py</code>) untuk wajah frontal;
+            (b) <strong>YOLOv8s-Pose + Propagasi Temporal</strong> (<code>auto_label_pose.py</code>) memakai rasio jarak kepala–bahu (<code>dy &lt; 0.18</code>) &amp; interpolasi IoU (gap ≤ 15 frame);
+            (c) <strong>Review Manual</strong> via editor OpenCV (<code>bbox_reviewer.py</code>).</li>
+          <li><strong>Block-Temporal Split (<code>split_data.py</code>):</strong> Membagi total <strong>1.787 citra</strong> (70% Train / 15% Val / 15% Test) secara berurutan waktu per skenario/person/part → <strong>bebas data leakage</strong>.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Screenshot <code>bbox_reviewer.py</code> + grafik perbandingan <em>Random Split</em> (bocor) vs <em>Block-Temporal Split</em> (aman).<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Total 1.787 citra dilabeli secara semi-otomatis dan dibagi per blok waktu agar data uji benar-benar baru bagi model. Selanjutnya, [Nama Orang 2] akan membahas proses pelatihan dan arsitektur YOLO26s."</span>
+        </div>
+      </div>
+
+      <h3 class="section">3.2 Bedah Metode &amp; Contoh Perhitungan Matematis (Bekal Orang 1)</h3>
+
+      <div class="math-box">
+        <h4>A. Konversi Ruang Warna BGR → Grayscale (Standar ITU-R BT.601)</h4>
+        <div class="eq">
+          I<sub>gray</sub>(x, y) = 0,299 · R(x, y) + 0,587 · G(x, y) + 0,114 · B(x, y)
+        </div>
+        <p><strong>Contoh:</strong> Piksel dengan RGB (R = 200, G = 150, B = 100) menghasilkan:
+          <code>0,299(200) + 0,587(150) + 0,114(100) = 59,8 + 88,05 + 11,4 = 159,25 ≈ 159</code>.</p>
+      </div>
+
+      <div class="math-box">
+        <h4>B. Filter Ketajaman / Anti-Blur dengan Variance of Laplacian (<code>clean_wajah.py</code>)</h4>
+        <p>Operator Laplacian adalah turunan orde kedua (&nabla;&sup2;I) dengan kernel konvolusi 3×3 untuk mendeteksi tepi tajam:</p>
+        <div class="eq">
+          K<sub>Laplacian</sub> =
+          <table class="matrix"><tr><td>0</td><td>1</td><td>0</td></tr><tr><td>1</td><td>&minus;4</td><td>1</td></tr><tr><td>0</td><td>1</td><td>0</td></tr></table>
+          &nbsp;&nbsp;&rArr;&nbsp;&nbsp;
+          FM = Var(L) =
+          <span class="frac"><span class="num">1</span><span class="den">M · N</span></span>
+          &sum;<sub>x,y</sub> (L(x, y) &minus; &mu;<sub>L</sub>)&sup2;
+        </div>
+        <ul>
+          <li><strong>Citra Blur:</strong> Perubahan intensitas landai → nilai respons tepi L mendekati 0 → variansi kecil (misal <code>FM = 38,4 ≤ 100,0</code> → <strong>Dibuang</strong>).</li>
+          <li><strong>Citra Tajam:</strong> Kontras tepi mata/hidung/kacamata tinggi → variansi besar (misal <code>FM = 245,7 &gt; 100,0</code> → <strong>Disimpan</strong>).</li>
+        </ul>
+      </div>
+
+      <div class="math-box">
+        <h4>C. Unstacking Citra Bertumpuk &amp; Konversi Koordinat YOLO (<code>fix_dataset.py</code> &amp; <code>auto_label.py</code>)</h4>
+        <div class="eq">
+          y<sub>c,baru</sub> = <span class="frac"><span class="num">y<sub>c</sub> · 416</span><span class="den">208</span></span> = 2 · y<sub>c</sub>,
+          &nbsp;&nbsp;&nbsp;
+          h<sub>baru</sub> = <span class="frac"><span class="num">h · 416</span><span class="den">208</span></span> = 2 · h
+          &nbsp;&nbsp;(hanya jika y<sub>c</sub> &lt; 0,5)
+        </div>
+        <p><strong>Contoh Unstacking:</strong> Label paruh atas <code>0 0.450 0.220 0.180 0.120</code> dikalibrasi menjadi <code>0 0.450 0.440 0.180 0.240</code>, sedangkan duplikat paruh bawah <code>y<sub>c</sub> = 0.720 ≥ 0.5</code> dihapus.</p>
+        <p><strong>Contoh Konversi Piksel OpenCV ke Format YOLO (<code>640×480</code>):</strong> Wajah di <code>(x=200, y=100, w=120, h=120)</code>:</p>
+        <div class="eq">
+          x<sub>c</sub> = <span class="frac"><span class="num">200 + 60</span><span class="den">640</span></span> = 0,40625, &nbsp;
+          y<sub>c</sub> = <span class="frac"><span class="num">100 + 60</span><span class="den">480</span></span> = 0,33333, &nbsp;
+          w<sub>n</sub> = <span class="frac"><span class="num">120</span><span class="den">640</span></span> = 0,18750, &nbsp;
+          h<sub>n</sub> = <span class="frac"><span class="num">120</span><span class="den">480</span></span> = 0,25000
+        </div>
+      </div>
+
+      <div class="math-box">
+        <h4>D. Klasifikasi Pose <code>head_down</code> &amp; Propagasi Temporal IoU (<code>auto_label_pose.py</code>)</h4>
+        <div class="eq">
+          dy = <span class="frac"><span class="num">y<sub>bahu</sub> &minus; y<sub>kepala</sub></span><span class="den">max(w<sub>bahu</sub>, 15,0)</span></span>
+          &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
+          IoU(A, B) = <span class="frac"><span class="num">Area(A &cap; B)</span><span class="den">Area(A) + Area(B) &minus; Area(A &cap; B)</span></span>
+        </div>
+        <ul>
+          <li><strong>Contoh Memperhatikan:</strong> Kepala di <code>y=140</code>, bahu di <code>y=220</code>, <code>w<sub>bahu</sub>=100</code> → <code>dy = (220&minus;140)/100 = 0,80 ≥ 0,18</code> → Kelas <strong>0 (<code>wajah</code>)</strong>.</li>
+          <li><strong>Contoh Menunduk/Tidur:</strong> Kepala turun di <code>y=210</code>, bahu di <code>y=220</code> → <code>dy = (220&minus;210)/100 = 0,10 &lt; 0,18</code> → Kelas <strong>1 (<code>head_down</code>)</strong>.</li>
+          <li><strong>Propagasi:</strong> Jika kotak <code>head_down</code> sempat hilang di balik laptop namun muncul lagi dalam jarak ≤ 15 frame dengan <code>IoU &gt; 0,30</code>, kotak otomatis diinterpolasi.</li>
+        </ul>
+      </div>
+
+      <!-- ==================== BAB 4: ORANG 2 ==================== -->
+      <div class="page-break"></div>
+      <h2 class="chapter"><span class="chapter-tag bg-c2">Orang 2 • Slide 5–8</span> Deteksi Perilaku Kelas: Augmentasi, YOLO26s &amp; Evaluasi</h2>
+
+      <h3 class="section">4.1 Rincian Slide Presentasi (Orang 2)</h3>
+
+      <div class="slide-card p2">
+        <div class="slide-header">
+          <span class="slide-title">Augmentasi Citra untuk Ketahanan Kondisi Ruang Kelas</span>
+          <span class="slide-num">SLIDE 5</span>
+        </div>
+        <ul>
+          <li><strong>Resolusi Input Training:</strong> <code>640×640</code> piksel (<code>train_config.yaml</code> &amp; <code>train_yolo.py</code>).</li>
+          <li><strong>1. Augmentasi Fotometrik (HSV):</strong> Hue <code>0.015</code>, Saturation <code>0.7</code>, Value/Brightness <code>0.4</code> → tahan ruang kelas terang maupun redup proyektor.</li>
+          <li><strong>2. Augmentasi Geometris:</strong> Rotasi <code>±10°</code>, Translasi <code>10%</code>, Scale/Zoom <code>±50%</code>, Flip Horizontal <code>50%</code> → tahan variasi jarak bangku belakang &amp; arah tidur kiri/kanan.</li>
+          <li><strong>3. Komposisi &amp; Oklusi:</strong> <strong>Mosaic (<code>1.0</code>)</strong>, <strong>Mixup (<code>0.15</code>)</strong>, dan <strong>Random Erasing (<code>0.2</code>)</strong> → tahan oklusi tangan, buku, dan laptop.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Contoh gambar hasil augmentasi Mosaic 4-panel &amp; variasi pencahayaan HSV.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Agar model tidak hanya hafal satu kondisi pencahayaan atau jarak kursi, setiap citra latihan diaugmentasi secara otomatis menggunakan variasi HSV, rotasi, zoom, Mosaic, hingga Random Erasing."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p2">
+        <div class="slide-header">
+          <span class="slide-title">Arsitektur Model Utama: YOLO26s (<code>backend/models/best.pt</code>)</span>
+          <span class="slide-num">SLIDE 6</span>
+        </div>
+        <ul>
+          <li><strong>End-to-End One-Stage Detector:</strong> Memprediksi kotak dan kelas (<code>wajah</code> vs <code>head_down</code>) dalam satu lintasan <strong>tanpa pasca-proses NMS (<em>native NMS-free</em>)</strong>.</li>
+          <li><strong>3 Bagian Arsitektur <code>yolo26s.yaml</code>:</strong>
+            (1) <strong>Backbone</strong> (<code>Conv</code> + <code>C3k2</code> + <code>SPPF</code> + <code>PSA</code> / <em>Partial Self-Attention</em>);
+            (2) <strong>Neck</strong> (FPN + PANet multi-skala <code>80×80</code>, <code>40×40</code>, <code>20×20</code> berbasis <code>C3k2</code>);
+            (3) <strong>End-to-End Detection Head</strong> (<code>one2one</code> / <code>end2end</code>, <em>DFL-free</em>).</li>
+          <li><strong>Spesifikasi Bobot <code>best.pt</code>:</strong> <strong>~9,5 juta parameter</strong>, <strong>20,9 GFLOPs</strong> (~20,3 MB) — lebih ramping daripada YOLOv8s (11,1M param, 28,6 GFLOPs) — diakselerasi <strong>GPU NVIDIA CUDA</strong>.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Diagram blok Backbone (<code>C3k2</code>+<code>SPPF</code>+<code>PSA</code>) → Neck (PANet) → End-to-End Head (<code>one2one</code>).<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Model utama aktif di backend adalah YOLO26s. Dengan blok C3k2, Partial Self-Attention, serta head end-to-end yang bebas NMS, inferensi real-time menjadi lebih cepat dan ringan dibanding YOLOv8s."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p2">
+        <div class="slide-header">
+          <span class="slide-title">Eksperimen Komparasi Multi-Model YOLO &amp; Hyperparameter</span>
+          <span class="slide-num">SLIDE 7</span>
+        </div>
+        <ul>
+          <li><strong>Uji Apple-to-Apple (<code>train_compare.py</code>):</strong> <code>50 epoch</code>, <code>patience=15</code> (early stopping), <code>batch=16</code>, <code>imgsz=640</code>, optimizer <strong><code>AdamW</code></strong> (<code>lr0=0.001</code>, <code>lrf=0.01</code>).</li>
+          <li><strong>3 Generasi Model yang Dibandingkan:</strong>
+            (1) <strong>YOLOv5s</strong> (<em>anchor-based</em>, <code>C3</code>, 7,2M param, wajib NMS);
+            (2) <strong>YOLOv8s</strong> (<em>anchor-free</em>, <code>C2f</code>, DFL loss, 11,1M param, wajib NMS);
+            (3) <strong>YOLO26s</strong> (<code>C3k2</code>+<code>PSA</code>, <em>DFL-free</em>, <em>native NMS-free E2E</em>, 9,5M param — <strong>Dipilih</strong>).</li>
+          <li><strong>Metrik Pembanding:</strong> <code>mAP@50</code>, <code>mAP@50-95</code>, Precision, Recall, ukuran model, dan durasi training.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Tabel perbandingan fitur 3 arsitektur + grafik kurva loss &amp; mAP.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Kami membandingkan YOLOv5s, YOLOv8s, dan YOLO26s secara adil menggunakan optimizer AdamW dan augmentasi yang sama, hingga terpilih YOLO26s sebagai model terbaik untuk deployment."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p2">
+        <div class="slide-header">
+          <span class="slide-title">Hasil Evaluasi Confusion Matrix &amp; Metrik Akurasi</span>
+          <span class="slide-num">SLIDE 8</span>
+        </div>
+        <ul>
+          <li><strong>Data Evaluasi (<code>hitung_akurasi_matriks.py</code>):</strong> Test Split <strong>281 gambar</strong> (<strong>561 objek nyata</strong>: 438 <code>wajah</code>, 123 <code>head_down</code>).</li>
+          <li><strong>Hasil Utama:</strong> Classification Accuracy <strong>98,40%</strong> (552/561 benar), Recall <code>wajah</code> <strong>98,17%</strong>, Recall <code>head_down</code> <strong>99,19%</strong>, Macro F1-Score <strong>98,09%</strong>.</li>
+          <li><strong>Mitigasi False Alarm Background:</strong> Pengaturan ambang <code>conf = 0.40</code> pada live streaming menyaring prediksi latar belakang berkeyakinan rendah.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Tabel Confusion Matrix 3×3 + 4 kotak angka metrik kunci di bawah ini.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Pada pengujian 561 objek nyata, YOLO26s mencatat akurasi klasifikasi 98,40% dengan recall deteksi tidur 99,19%. Namun YOLO baru menjawab apa perilakunya; untuk mengenali siapa mahasiswanya, akan dipaparkan oleh [Nama Orang 3]."</span>
+        </div>
+      </div>
+
+      <h3 class="section">4.2 Bedah Metode &amp; Perhitungan Matematis Lengkap (Bekal Orang 2)</h3>
+
+      <div class="math-box">
+        <h4>A. Rumus Augmentasi Citra, Loss YOLO26s &amp; Optimizer AdamW</h4>
+        <div class="eq">
+          V' = clip(V · (1 + &delta;<sub>v</sub>), 0, 255), &nbsp; &delta;<sub>v</sub> &isin; [&minus;0,4, +0,4]
+          &nbsp;&nbsp;|&nbsp;&nbsp;
+          I<sub>mix</sub> = &lambda;·I<sub>1</sub> + (1 &minus; &lambda;)·I<sub>2</sub>
+        </div>
+        <div class="eq">
+          L<sub>YOLO26s</sub> = &lambda;<sub>box</sub> · L<sub>CIoU</sub> + &lambda;<sub>cls</sub> · L<sub>BCE</sub>
+          &nbsp;&nbsp;(DFL-free &amp; NMS-free; sedangkan YOLOv8s menambah + &lambda;<sub>dfl</sub> · L<sub>DFL</sub>)
+        </div>
+        <ul>
+          <li><strong>CIoU Loss:</strong> Mengoptimalkan tumpang tindih kotak (IoU), jarak titik tengah, dan rasio aspek kotak prediksi terhadap ground truth.</li>
+          <li><strong>Learning Rate Schedule:</strong> Menurun dari <code>lr0 = 0,001</code> ke <code>lr<sub>akhir</sub> = 0,001 × 0,01 = 0,00001</code> dengan optimizer <strong>AdamW</strong> (<em>decoupled weight decay</em> agar stabil).</li>
+        </ul>
+      </div>
+
+      <div class="math-box">
+        <h4>B. Perhitungan Langkah demi Langkah Confusion Matrix (<code>hitung_akurasi_matriks.py</code>)</h4>
+        <table>
+          <thead>
+            <tr>
+              <th>Prediksi \ Aktual (Ground Truth)</th>
+              <th class="center"><code>wajah</code> (Aktual)</th>
+              <th class="center"><code>head_down</code> (Aktual)</th>
+              <th class="center"><code>background</code> (Aktual)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Prediksi: <code>wajah</code></strong></td>
+              <td class="center cm-tp">430 (TP<sub>w</sub>)</td>
+              <td class="center cm-fp">1 (FP<sub>cls,w</sub>)</td>
+              <td class="center">586 (FP<sub>bg,w</sub>)</td>
+            </tr>
+            <tr>
+              <td><strong>Prediksi: <code>head_down</code></strong></td>
+              <td class="center cm-fp">6 (FP<sub>cls,h</sub>)</td>
+              <td class="center cm-tp">122 (TP<sub>h</sub>)</td>
+              <td class="center">756 (FP<sub>bg,h</sub>)</td>
+            </tr>
+            <tr>
+              <td><strong>Prediksi: <code>background</code> (Terlewat)</strong></td>
+              <td class="center cm-fp">2 (FN<sub>bg,w</sub>)</td>
+              <td class="center">0 (FN<sub>bg,h</sub>)</td>
+              <td class="center">0</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="highlight-strip">
+          <div class="metric-pill"><div class="m-val">98,40%</div><div class="m-lbl">Classification Accuracy</div></div>
+          <div class="metric-pill"><div class="m-val">99,19%</div><div class="m-lbl">Recall Tidur (head_down)</div></div>
+          <div class="metric-pill"><div class="m-val">98,68%</div><div class="m-lbl">Macro Recall</div></div>
+          <div class="metric-pill"><div class="m-val">98,09%</div><div class="m-lbl">Macro F1-Score</div></div>
+        </div>
+
+        <ol>
+          <li><strong>Total Ground Truth:</strong> Aktual <code>wajah</code> = <code>430 + 6 + 2 = 438</code>; Aktual <code>head_down</code> = <code>122 + 1 + 0 = 123</code>; Total = <strong><code>561</code> objek</strong>.</li>
+          <li><strong>Classification Accuracy:</strong>
+            <div class="eq">
+              Accuracy = <span class="frac"><span class="num">430 + 122</span><span class="den">561</span></span> × 100% = <span class="frac"><span class="num">552</span><span class="den">561</span></span> × 100% = <strong>98,40%</strong>
+            </div>
+          </li>
+          <li><strong>Recall (Sensitivitas = TP / (TP + FN)):</strong>
+            <code>Recall<sub>wajah</sub> = 430 / 438 = 98,17%</code> &nbsp;|&nbsp;
+            <code>Recall<sub>head_down</sub> = 122 / 123 = 99,19%</code> &nbsp;|&nbsp;
+            <code>Macro Recall = (98,17 + 99,19) / 2 = 98,68%</code>.
+          </li>
+          <li><strong>Precision Antar-Kelas (TP / (TP + FP<sub>cls</sub>)):</strong>
+            <code>Prec<sub>wajah</sub> = 430 / (430 + 1) = 99,77%</code> &nbsp;|&nbsp;
+            <code>Prec<sub>head_down</sub> = 122 / (122 + 6) = 95,31%</code> &nbsp;|&nbsp;
+            <code>Macro Precision = 97,54%</code>.
+          </li>
+          <li><strong>F1-Score Antar-Kelas (2·P·R / (P + R)):</strong>
+            <code>F1<sub>wajah</sub> = 2(99,77×98,17)/(99,77+98,17) = 98,96%</code> &nbsp;|&nbsp;
+            <code>F1<sub>head_down</sub> = 2(95,31×99,19)/(95,31+99,19) = 97,21%</code> &nbsp;|&nbsp;
+            <code>Macro F1 = 98,09%</code>.
+          </li>
+        </ol>
+        <div class="callout">
+          <strong>Catatan Transparansi Evaluasi:</strong> Jika menyertakan seluruh deteksi latar belakang mentah (<code>conf</code> rendah di validasi Ultralytics), <em>Object Precision</em> mentah menjadi 42,28% (wajah) dan 13,80% (head_down). Di server produksi (<code>api_server.py</code>), ambang kepercayaan dinaikkan ke <code>conf = 0,40</code> + <strong>Filter Temporal 3 detik</strong> sehingga <em>false alarm</em> latar belakang tereliminasi.
+        </div>
+      </div>
+
+      <!-- ==================== BAB 5: ORANG 3 ==================== -->
+      <div class="page-break"></div>
+      <h2 class="chapter"><span class="chapter-tag bg-c3">Orang 3 • Slide 9–12</span> Pengenalan Wajah / Face Recognition (Presensi Otomatis)</h2>
+
+      <h3 class="section">5.1 Rincian Slide Presentasi (Orang 3)</h3>
+
+      <div class="slide-card p3">
+        <div class="slide-header">
+          <span class="slide-title">Deteksi Wajah Live: Dual Haar Cascade (<code>strict_live</code>)</span>
+          <span class="slide-num">SLIDE 9</span>
+        </div>
+        <ul>
+          <li><strong>Mengapa Detektor Presensi Terpisah dari YOLO CCTV?</strong> Untuk webcam jarak dekat, deteksi frontal berbasis <strong>Dual Haar Cascade</strong> lebih ketat menolak dinding/kursi kosong.</li>
+          <li><strong>3 Lapis Filter Anti False-Positive (<code>face_recognizer_manual.py</code>):</strong>
+            (1) Wajib terdeteksi oleh <strong>2 Haar Cascade sekaligus</strong> (<code>alt2</code> &amp; <code>default</code>) dengan <strong>IoU ≥ 0,35</strong>;
+            (2) <strong>Filter Kontras Tekstur:</strong> tolak area polos jika standar deviasi <code>&sigma;(ROI) &lt; 22,0</code>;
+            (3) <code>minSize = 68×68</code> px + <em>padding crop</em> konsisten <strong>15%</strong> (mode non-live memakai <code>cv2.equalizeHist</code> + fallback YOLO).</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Ilustrasi 2 kotak cascade yang beririsan (IoU ≥ 0,35) + contoh dinding polos ditolak (<code>&sigma; &lt; 22</code>).<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Untuk presensi live, wajah wajib lolos dua model Haar Cascade sekaligus dengan irisan IoU minimal 0,35 dan kontras tekstur di atas 22 agar benda mati tidak pernah dianggap wajah."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p3">
+        <div class="slide-header">
+          <span class="slide-title">Preprocessing Citra Wajah &amp; Ekstraksi Fitur MobileFaceNet ONNX</span>
+          <span class="slide-num">SLIDE 10</span>
+        </div>
+        <ul>
+          <li><strong>Model CNN MobileFaceNet (<code>mobilefacenet.onnx</code>):</strong> Arsitektur ringan (~13,6 MB) berbasis <em>Depthwise Separable Convolution</em> &amp; <em>Inverted Residual Blocks</em>, dijalankan langsung via <strong>OpenCV DNN</strong> (tanpa DeepFace/TensorFlow).</li>
+          <li><strong>Tahap Preprocessing (<code>ekstraksi_embedding</code>):</strong>
+            (1) <strong>Resize</strong> potongan wajah ke <strong><code>112×112</code> piksel</strong>;
+            (2) <strong>Normalisasi Piksel</strong> (<code>blobFromImage</code>): <code>(I &minus; 127,5) / 128,0</code> → rentang <code>[&minus;1, +1]</code>;
+            (3) <strong>Swap Channel:</strong> <code>BGR → RGB</code>.</li>
+          <li><strong>Output CNN:</strong> <strong>Vektor Embedding 512 dimensi</strong> sebagai representasi biometrik unik wajah.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Diagram alur: Crop Wajah → <code>112×112</code> → Normalisasi <code>[-1, 1]</code> → MobileFaceNet ONNX → Vektor 512-D.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Potongan wajah di-resize menjadi 112×112 piksel, dinormalisasi ke rentang minus satu hingga plus satu, lalu diekstraksi oleh MobileFaceNet ONNX menjadi vektor identitas 512 dimensi."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p3">
+        <div class="slide-header">
+          <span class="slide-title">Aljabar Linier Manual (NumPy): L2-Norm, Centroid &amp; Cosine Similarity</span>
+          <span class="slide-num">SLIDE 11</span>
+        </div>
+        <ul>
+          <li>Seluruh pencocokan wajah dihitung transparan secara manual dengan <strong>NumPy</strong>:
+            (1) <strong>L2-Normalization</strong> ke <em>unit hypersphere</em> (panjang vektor = 1);
+            (2) <strong>Prototype Centroid per NIM</strong> dari rata-rata hingga <strong>30 foto wajah</strong>, di-L2-Norm ulang dan disimpan ke cache <code>face_database_centroids.npz</code>;
+            (3) <strong>Cosine Similarity (<code>np.dot</code>)</strong> dengan ambang <code>≥ 0,52</code> (live) / <code>≥ 0,40</code> (scan foto) beserta <strong>Euclidean Distance</strong>.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Ilustrasi sudut vektor pada lingkaran satuan (sudut kecil → Cosine mendekati 1 = Cocok).<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Alih-alih memakai library kotak hitam, kami menghitung sendiri normalisasi L2, rata-rata Prototype Centroid per NIM, dan pencocokan Cosine Similarity menggunakan dot product NumPy."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p3">
+        <div class="slide-header">
+          <span class="slide-title">Registrasi Wajah &amp; Validasi Multi-Frame Anti Salah Absen</span>
+          <span class="slide-num">SLIDE 12</span>
+        </div>
+        <ul>
+          <li><strong>Registrasi Dinamis:</strong> Via Flutter (<code>POST /api/presensi/registrasi-sampel</code>, <strong>15 sampel</strong> valid → <code>finalize=true</code> otomatis memperbarui cache centroid tanpa restart) atau via CLI (<code>register_wajah.py</code>, 30 sampel deteksi <strong>YOLO26s</strong>).</li>
+          <li><strong>Validasi Multi-Frame Real-Time (<code>api_server.py</code>):</strong> Pemindaian berjalan tiap <strong><code>0,65</code> detik</strong>; wajah wajib cocok konsisten <strong>≥ 2 kali berturut-turut</strong> (dalam <code>≤ 2,2</code> detik) sebelum status berubah dari <em>Alpha</em> → <strong>Hadir / Terlambat</strong>.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Screenshot <code>RegistrasiWajahScreen</code> Flutter + transisi kotak <em>Verifikasi</em> (biru) → <em>HADIR</em> (hijau).<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Wajah wajib terverifikasi dua kali berturut-turut agar bebas salah absen. Selanjutnya, tahap post-processing hingga output akhir di aplikasi dosen akan dipaparkan oleh [Nama Orang 4]."</span>
+        </div>
+      </div>
+
+      <h3 class="section">5.2 Bedah Metode &amp; Simulasi Perhitungan Matematis (Bekal Orang 3)</h3>
+
+      <div class="math-box">
+        <h4>A. Cara Kerja Haar Cascade (Viola-Jones), Histogram Equalization &amp; Filter <code>strict_live</code></h4>
+        <ul>
+          <li><strong>Integral Image (Viola-Jones):</strong> Menjumlahkan intensitas persegi panjang fitur mata/hidung dalam kompleksitas konstan O(1): <code>ii(x, y) = &sum;<sub>x'&le;x, y'&le;y</sub> I(x', y')</code>, lalu diseleksi <em>AdaBoost</em> bertingkat (<em>Cascade</em>).</li>
+          <li><strong>Histogram Equalization (<code>cv2.equalizeHist</code>):</strong> Meratakan sebaran kontras berdasarkan fungsi distribusi kumulatif (CDF) pada mode registrasi/foto agar wajah redup lebih jelas.</li>
+          <li><strong>Filter Kontras Tekstur (<code>strict_live</code>):</strong>
+            <div class="eq">
+              &sigma; = &radic;<span style="font-size: 15px;">(</span>
+              <span class="frac"><span class="num">1</span><span class="den">N</span></span> &sum;(I<sub>i</sub> &minus; &mu;)&sup2;
+              <span style="font-size: 15px;">)</span>
+              &nbsp;&rArr;&nbsp;
+              Dinding polos: &sigma; &approx; 1,1 &lt; 22 (Ditolak) &nbsp;|&nbsp; Wajah: &sigma; &approx; 48,5 &ge; 22 (Lolos)
+            </div>
+          </li>
+          <li><strong>Contoh IoU Dual Cascade:</strong> Kotak <code>alt2</code> di <code>(100,100,200,200)</code> (luas 10.000) &amp; kotak <code>default</code> di <code>(110,105,210,205)</code> (luas 10.000) → irisan <code>90×95 = 8.550</code> → <code>IoU = 8.550 / (20.000 &minus; 8.550) = 0,747 ≥ 0,35</code> → <strong>Lolos</strong>.</li>
+        </ul>
+      </div>
+
+      <div class="math-box">
+        <h4>B. Normalisasi Piksel <code>blobFromImage</code> &amp; Simulasi Manual Aljabar Linier (NumPy)</h4>
+        <p><strong>Normalisasi MobileFaceNet:</strong> <code>I<sub>norm</sub> = (I &minus; 127,5) / 128,0</code> → Hitam (<code>0</code>) = <code>&minus;0,996</code>; Abu (<code>127,5</code>) = <code>0,000</code>; Putih (<code>255</code>) = <code>+0,996</code>.</p>
+        <p><strong>Simulasi 3-D (penyederhanaan dari 512-D):</strong> Misalkan 2 sampel mentah Mahasiswa A menghasilkan <code>v<sub>1</sub> = [3, 4, 0]</code> dan <code>v<sub>2</sub> = [0,6, 0,8, 0]</code>:</p>
+        <ol>
+          <li><strong>L2-Normalization:</strong>
+            <div class="eq">
+              ||v<sub>1</sub>||<sub>2</sub> = &radic;(3&sup2; + 4&sup2; + 0&sup2;) = 5
+              &nbsp;&rArr;&nbsp;
+              v&#770;<sub>1</sub> = [3/5, 4/5, 0] = [0,6; 0,8; 0,0], &nbsp;
+              v&#770;<sub>2</sub> = [0,6; 0,8; 0,0]
+            </div>
+          </li>
+          <li><strong>Prototype Centroid Mahasiswa A:</strong>
+            <div class="eq">
+              c<sub>A</sub> = <span class="frac"><span class="num">v&#770;<sub>1</sub> + v&#770;<sub>2</sub></span><span class="den">2</span></span> = [0,6; 0,8; 0,0],
+              &nbsp;&nbsp;
+              c&#770;<sub>A</sub> = <span class="frac"><span class="num">c<sub>A</sub></span><span class="den">||c<sub>A</sub>||<sub>2</sub></span></span> = [0,6; 0,8; 0,0]
+            </div>
+          </li>
+          <li><strong>Pencocokan Wajah Input Live (<code>x&#770; = [0,707; 0,707; 0,0]</code>) vs Centroid A &amp; Centroid B (<code>c&#770;<sub>B</sub> = [&minus;0,6; 0,8; 0,0]</code>):</strong>
+            <div class="eq">
+              Sim(x&#770;, c&#770;<sub>A</sub>) = (0,707)(0,6) + (0,707)(0,8) + 0 = <strong>0,9898</strong> &ge; 0,52 &rArr; <strong>COCOK (Mahasiswa A)</strong>
+            </div>
+            <div class="eq">
+              Sim(x&#770;, c&#770;<sub>B</sub>) = (0,707)(&minus;0,6) + (0,707)(0,8) + 0 = <strong>0,1414</strong> &lt; 0,52
+              &nbsp;&nbsp;|&nbsp;&nbsp;
+              d<sub>E</sub>(x&#770;, c&#770;<sub>A</sub>) = &radic;(2(1 &minus; Sim)) &approx; <strong>0,142</strong>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <!-- ==================== BAB 6: ORANG 4 ==================== -->
+      <div class="page-break"></div>
+      <h2 class="chapter"><span class="chapter-tag bg-c4">Orang 4 • Slide 13–16</span> Post-Processing Real-Time, Streaming &amp; Output Akhir</h2>
+
+      <h3 class="section">6.1 Rincian Slide Presentasi (Orang 4)</h3>
+
+      <div class="slide-card p4">
+        <div class="slide-header">
+          <span class="slide-title">Filter Temporal Deteksi Tidur (Grid 3×2) &amp; Asosiasi Spasial</span>
+          <span class="slide-num">SLIDE 13</span>
+        </div>
+        <ul>
+          <li><strong>Filter Temporal Anti False-Positive (<code>api_server.py</code>):</strong> Melacak durasi <code>head_down</code> per slot kursi <code>3×2</code> — <code>&lt; 3 dtk</code> = <strong>Mencurigakan</strong> (oranye), <code>≥ 3 dtk</code> = <strong>Tertidur</strong> (merah) di live overlay, hilang <code>&gt; 2,5 dtk</code> = <strong>Reset</strong>, dan <code>≥ 600 dtk (10 mnt)</code> = <strong>Valid Tertidur</strong> tersimpan ke Firebase.</li>
+          <li><strong>Asosiasi Spasial (Gabungan Modul 2 &amp; 3):</strong> Mengaitkan titik pusat box <code>head_down</code> ke posisi wajah mahasiswa terdekat (jarak Euclidean) → sistem mengetahui <strong>NIM &amp; Nama</strong> mahasiswa yang tertidur.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Diagram <em>state machine</em> filter temporal (Gambar 6.1) + ilustrasi grid kursi 3×2.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Hasil mentah YOLO tidak langsung dianggap tidur. Kami menambahkan filter temporal berbasis grid 3×2 untuk membedakan menunduk sebentar dan tidur, lalu mengaitkannya secara spasial ke identitas mahasiswa terdekat."</span>
+        </div>
+      </div>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 840 96" width="100%" xmlns="http://www.w3.org/2000/svg" style="max-width: 820px;">
+          <defs>
+            <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+            </marker>
+          </defs>
+          <rect x="8" y="20" width="150" height="54" rx="7" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8" />
+          <text x="83" y="43" text-anchor="middle" fill="#166534" font-size="11.5" font-weight="700">MEMPERHATIKAN</text>
+          <text x="83" y="60" text-anchor="middle" fill="#15803d" font-size="10">Timer = 0 detik</text>
+
+          <rect x="215" y="20" width="165" height="54" rx="7" fill="#ffedd5" stroke="#ea580c" stroke-width="1.8" />
+          <text x="297" y="43" text-anchor="middle" fill="#9a3412" font-size="11.5" font-weight="700">MENCURIGAKAN</text>
+          <text x="297" y="60" text-anchor="middle" fill="#c2410c" font-size="10">head_down (&lt; 3,0 dtk)</text>
+
+          <rect x="438" y="20" width="165" height="54" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.8" />
+          <text x="520" y="43" text-anchor="middle" fill="#991b1b" font-size="11.5" font-weight="700">TERTIDUR (LIVE)</text>
+          <text x="520" y="60" text-anchor="middle" fill="#b91c1c" font-size="10">Durasi &ge; 3,0 detik</text>
+
+          <rect x="660" y="20" width="172" height="54" rx="7" fill="#7f1d1d" stroke="#450a0a" stroke-width="1.8" />
+          <text x="746" y="43" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">VALID TERTIDUR</text>
+          <text x="746" y="60" text-anchor="middle" fill="#fecaca" font-size="10">&ge; 600 dtk → Bukti Cloud</text>
+
+          <line x1="158" y1="47" x2="213" y2="47" stroke="#475569" stroke-width="1.7" marker-end="url(#arr2)" />
+          <line x1="380" y1="47" x2="436" y2="47" stroke="#475569" stroke-width="1.7" marker-end="url(#arr2)" />
+          <line x1="603" y1="47" x2="658" y2="47" stroke="#475569" stroke-width="1.7" marker-end="url(#arr2)" />
+          <path d="M 520 74 L 520 90 L 83 90 L 83 76" fill="none" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arr2)" />
+          <text x="305" y="87" text-anchor="middle" fill="#475569" font-size="9.5">Hilang &gt; 2,5 detik (kepala terangkat) → Reset Timer</text>
+        </svg>
+        <div class="diagram-caption">Gambar 6.1 — State Machine Filter Temporal Deteksi Tidur pada <code>backend/api_server.py</code>.</div>
+      </div>
+
+      <div class="slide-card p4">
+        <div class="slide-header">
+          <span class="slide-title">Pengolahan Citra Output: HUD, Mode Diagnostik &amp; Kompresi Bukti</span>
+          <span class="slide-num">SLIDE 14</span>
+        </div>
+        <ul>
+          <li><strong>Rendering Visual Real-Time:</strong> Bounding box berkode warna + panel HUD semi-transparan (<strong>Alpha Blending</strong> <code>cv2.addWeighted</code> bobot <code>0,7 / 0,3</code>).</li>
+          <li><strong>3 Mode Uji Kamera (<code>test_kamera_realtime.py</code>):</strong> RGB Normal, Grayscale + masking kotak berwarna (<code>cv2.absdiff</code>), dan <strong>3-Panel Side-by-Side</strong> (<code>np.hstack</code>/<code>np.vstack</code>) + skor fokus Laplacian.</li>
+          <li><strong>Auto-Crop &amp; Kompresi Bukti (<code>_encode_face_capture_data_uri</code>):</strong> Crop wajah + padding <strong>28%</strong> → resize proporsional maks. <strong><code>240 px</code></strong> (<code>cv2.INTER_AREA</code>) → kompresi <strong>JPEG quality 76</strong> → Base64 Data URI ringan (<strong>&lt; 15 KB</strong>).</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Screenshot mode 3-Panel Side-by-Side + contoh thumbnail bukti presensi &lt; 15 KB.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Untuk output visual, frame dipasangi bounding box dan HUD semi-transparan. Sementara foto bukti presensi atau tidur otomatis di-crop dan dikompresi di bawah 15 KB agar ringan di cloud."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p4">
+        <div class="slide-header">
+          <span class="slide-title">Multithreading Streaming &amp; Integrasi Output ke Aplikasi Flutter</span>
+          <span class="slide-num">SLIDE 15</span>
+        </div>
+        <ul>
+          <li><strong>Streaming Tanpa Lag (<code>CameraManager</code>):</strong> Loop kamera &amp; AI berjalan di <em>background thread</em> terpisah (<code>threading.Lock</code>), <code>FRAME_SKIP = 1</code> (CUDA) / <code>2</code> (CPU), encode JPEG (<code>quality=72</code>) via <code>/api/kamera/frame</code> &amp; <strong>MJPEG</strong> <code>/api/video-feed</code>.</li>
+          <li><strong>Output Akhir di Flutter (Sinkronisasi Firebase RTDB):</strong>
+            (1) <strong>Monitoring Screen:</strong> Live CCTV POV, status CUDA/FPS, jumlah fokus vs tidur, banner peringatan;
+            (2) <strong>Presensi Screen:</strong> Status real-time (<em>Alpha</em> → <em>Hadir/Terlambat/Tertidur</em>) + riwayat &amp; bukti foto.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> Screenshot <code>MonitoringScreen</code> &amp; <code>PresensiScreen</code> berdampingan dengan alur Backend → Firebase → Flutter.<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Dengan multithreading dan MJPEG streaming, video live tetap lancar dan seluruh status deteksi maupun bukti foto langsung tersinkronisasi real-time ke aplikasi Flutter dosen."</span>
+        </div>
+      </div>
+
+      <div class="slide-card p4">
+        <div class="slide-header">
+          <span class="slide-title">Kesimpulan Pipeline CV &amp; Agenda Live Demo</span>
+          <span class="slide-num">SLIDE 16</span>
+        </div>
+        <ul>
+          <li><strong>Ringkasan Capaian:</strong> 1.787 citra bersih → Dual AI Engine (<strong>YOLO26s</strong> akurasi <strong>98,40%</strong> + <strong>MobileFaceNet ONNX 512-D</strong> NumPy manual) → Filter Temporal &amp; Spasial → Output Mobile Flutter Real-Time.</li>
+          <li><strong>Agenda Demo Langsung:</strong> (1) Deteksi <em>Memperhatikan</em> vs <em>Tertidur</em> (uji jeda filter 3 detik); (2) Presensi wajah otomatis &amp; munculnya foto bukti di aplikasi Flutter.</li>
+        </ul>
+        <div class="slide-meta">
+          <strong>Saran Visual:</strong> 3 kartu capaian kunci + badge "LIVE DEMO".<br />
+          <strong>Naskah Pembicara:</strong> <span class="notes-quote">"Demikian pemaparan lengkap alur pengolahan citra dan computer vision EduSense dari input hingga output. Selanjutnya kami akan mendemonstrasikan sistem secara langsung."</span>
+        </div>
+      </div>
+
+      <h3 class="section">6.2 Bedah Metode &amp; Perhitungan Matematis (Bekal Orang 4)</h3>
+
+      <div class="math-box">
+        <h4>A. Pemetaan Grid Slot Temporal (3×2) &amp; Asosiasi Spasial (Jarak Euclidean)</h4>
+        <div class="eq">
+          slot = (&lfloor;x<sub>1</sub> / 220&rfloor;, &lfloor;y<sub>1</sub> / 160&rfloor;)
+          &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
+          d = &radic;((k<sub>cx</sub> &minus; h<sub>cx</sub>)&sup2; + (k<sub>cy</sub> &minus; h<sub>cy</sub>)&sup2;) &lt; max(140, x<sub>2</sub> &minus; x<sub>1</sub>)
+        </div>
+        <ul>
+          <li><strong>Contoh Grid:</strong> Kotak tidur dengan pojok kiri-atas <code>(260, 180)</code> masuk ke slot <code>(1, 1)</code> sehingga sedikit goyangan tubuh tidak mereset timer tidur.</li>
+          <li><strong>Contoh Asosiasi Spasial:</strong> Wajah Adelia terakhir dikenali di <code>(300, 200)</code>; lalu muncul box <code>head_down</code> berpusat di <code>(305, 240)</code> (lebar 130 px) → <code>d = &radic;(5&sup2; + 40&sup2;) = 40,31 &lt; 140</code> → <strong>Terkait ke NIM Adelia</strong>.</li>
+        </ul>
+      </div>
+
+      <div class="math-box">
+        <h4>B. Alpha Blending HUD, Resize Bukti Foto &amp; Smoothed FPS (EMA)</h4>
+        <ul>
+          <li><strong>Alpha Blending HUD (<code>cv2.addWeighted</code>):</strong> <code>I<sub>out</sub> = 0,7·I<sub>overlay</sub> + 0,3·I<sub>frame</sub></code>. Piksel video <code>200</code> + panel gelap <code>20</code> → <code>0,7(20) + 0,3(200) = 74</code> (latar transparan gelap sehingga teks putih terbaca jelas).</li>
+          <li><strong>Auto-Crop &amp; Downsampling Bukti (<code>INTER_AREA</code>):</strong> Box wajah <code>180×200</code> + padding 28% → <code>280×312</code> → skala <code>240 / 312 = 0,769</code> → ukuran akhir <strong><code>215×240</code> px</strong> → JPEG quality 76 → Base64 <strong>&lt; 15 KB</strong>.</li>
+          <li><strong>Smoothed FPS (Exponential Moving Average):</strong>
+            <div class="eq">
+              FPS<sub>t</sub> = 0,8 · FPS<sub>t&minus;1</sub> + 0,2 · <span class="frac"><span class="num">1</span><span class="den">&Delta;t</span></span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- ==================== BAB 7: BANK Q&A ==================== -->
+      <div class="page-break"></div>
+      <h2 class="chapter"><span class="chapter-tag bg-dark">Bab 7</span> Bank Tanya Jawab Penguji (9 Q&amp;A Teknis)</h2>
+      <p>Rangkuman pertanyaan kritis yang paling sering diajukan dosen penguji pada proyek Computer Vision &amp; Pengolahan Citra beserta jawaban teknis yang selaras dengan kode aktual EduSense:</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 4%;" class="center">No</th>
+            <th style="width: 31%;">Pertanyaan Penguji</th>
+            <th style="width: 65%;">Jawaban Teknis Siap Pakai</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="center"><strong>1</strong></td>
+            <td><strong>Kenapa masih memakai Haar Cascade di presensi padahal sudah punya YOLO?</strong></td>
+            <td>Model <code>YOLO26s</code> (<code>best.pt</code>) dilatih pada sudut CCTV ruangan untuk perilaku (<code>wajah</code> vs <code>head_down</code>). Untuk webcam presensi jarak dekat, <strong>Dual Haar Cascade</strong> (<code>strict_live</code>: 2 cascade + IoU ≥ 0,35 + kontras <code>&sigma; ≥ 22</code>) jauh lebih ketat mencegah false-positive pada benda mati/tembok dan sangat ringan di CPU.</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>2</strong></td>
+            <td><strong>Kenapa beralih dari YOLOv8s ke YOLO26s?</strong></td>
+            <td><strong>YOLO26s</strong> (~9,5M param, 20,9 GFLOPs) ~15% lebih ramping daripada YOLOv8s (11,1M param, 28,6 GFLOPs), memakai blok <code>C3k2</code> + <code>PSA</code> (<em>Partial Self-Attention</em>), regresi <em>DFL-free</em>, dan <em>one-to-one head</em> (<em>native NMS-free</em>) sehingga latensi real-time lebih rendah dengan akurasi klasifikasi <strong>98,40%</strong>.</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>3</strong></td>
+            <td><strong>Kenapa tidak memakai DeepFace untuk face recognition?</strong></td>
+            <td>DeepFace memuat dependensi berat (TensorFlow/Keras) dan lambat untuk live streaming laptop. Dengan <strong>MobileFaceNet ONNX + OpenCV DNN + NumPy manual</strong>, bobot hanya ~13,6 MB, jauh lebih cepat, dan seluruh perhitungan matematika (L2-Norm, Centroid, Cosine Similarity) transparan.</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>4</strong></td>
+            <td><strong>Kenapa Cosine Similarity, bukan Euclidean Distance saja?</strong></td>
+            <td>Karena vektor sudah di-<strong>L2-Normalisasi</strong> (panjang = 1), Cosine Similarity cukup 1 operasi <strong>dot product</strong> (<code>np.dot</code>), skalanya jelas di <code>[-1, 1]</code> sehingga mudah menentukan ambang (<code>0,52</code>), dan secara matematis ekuivalen monoton dengan Euclidean Distance (<code>d<sub>E</sub> = &radic;(2(1 &minus; Sim))</code>).</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>5</strong></td>
+            <td><strong>Bagaimana mencegah siswa yang hanya menunduk menulis dianggap tidur?</strong></td>
+            <td>Melalui <strong>Filter Temporal grid 3×2</strong>: menunduk <code>&lt; 3 detik</code> hanya berstatus <em>Mencurigakan</em>; kepala terangkat <code>&gt; 2,5 detik</code> mereset timer; dan bukti resmi <strong>Valid Tertidur</strong> baru tercatat ke riwayat Firebase jika menunduk terus-menerus <strong>≥ 10 menit (600 detik)</strong>.</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>6</strong></td>
+            <td><strong>Mengapa pada Confusion Matrix ada banyak False Positive Background?</strong></td>
+            <td>Evaluasi default Ultralytics menghitung prediksi berkeyakinan sangat rendah pada meja/kursi. Di live camera produksi (<code>api_server.py</code>), ambang dinaikkan ke <strong><code>conf = 0,40</code></strong> ditambah Filter Temporal 3 detik sehingga <em>false alarm</em> latar belakang tersaring habis.</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>7</strong></td>
+            <td><strong>Kenapa memakai Block-Temporal Split dan bukan Random Split?</strong></td>
+            <td>Dataset berasal dari rekaman video berurutan. Jika diacak, frame bersebelahan yang hampir identik bisa masuk <em>train</em> dan <em>test</em> bersamaan (<strong>data leakage</strong>). Block-Temporal Split memisahkan blok awal (train), tengah (val), dan akhir (test) sehingga evaluasi akurat dan jujur secara ilmiah.</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>8</strong></td>
+            <td><strong>Kenapa input MobileFaceNet <code>112×112</code> sedangkan YOLO26s <code>640×640</code>?</strong></td>
+            <td>YOLO26s memindai satu ruangan kelas penuh sehingga butuh <code>640×640</code> agar mahasiswa baris belakang tetap terdeteksi. MobileFaceNet hanya memproses potongan 1 wajah saja sehingga <code>112×112</code> (standar InsightFace/ArcFace) sudah sangat cukup dan cepat.</td>
+          </tr>
+          <tr>
+            <td class="center"><strong>9</strong></td>
+            <td><strong>Bagaimana menjaga video tidak lag saat menjalankan 2 model AI sekaligus?</strong></td>
+            <td>Dengan 3 optimasi: (1) <strong>Multithreading</strong> di <code>CameraManager</code> agar kamera tidak memblokir server; (2) <strong>GPU NVIDIA CUDA</strong> + <code>torch.inference_mode()</code>; dan (3) <strong>Penjadwalan terpisah</strong> — YOLO26s berjalan real-time (tiap 1 frame CUDA / 2 frame CPU), sementara Face Recognition berjalan tiap <code>0,65</code> detik.</td>
+          </tr>
+        </tbody>
+      </table>
+
+    </main>
+  </div>
+
+</body>
+</html>
