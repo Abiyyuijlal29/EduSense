@@ -92,6 +92,42 @@ class _EvidenceViewerState extends State<EvidenceViewer> {
       );
     }
 
+    if (url.toLowerCase().contains('.pdf') ||
+        widget.item.evidenceType == 'pdf_document') {
+      final fileName = Uri.tryParse(url)?.pathSegments.isNotEmpty == true
+          ? Uri.parse(url).pathSegments.last
+          : 'Dokumen_Bukti.pdf';
+      return Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.picture_as_pdf_rounded,
+              size: 56,
+              color: Color(0xFFF87171),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              fileName,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Dokumen PDF asli tersimpan di server backend\n(backend/uploads/bukti_presensi/)',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 11.5),
+            ),
+          ],
+        ),
+      );
+    }
+
     final sep = url.contains('?') ? '&' : '?';
     return Image.network(
       '$url${sep}retry=$_retryKey',

@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Laporan Lengkap Proyek EduSense AIoT</title>
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 15mm 15mm 15mm;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+    color: #1E293B;
+    line-height: 1.52;
+    font-size: 10.2pt;
+    margin: 0;
+    padding: 0;
+    background: #FFFFFF;
+  }
+  .cover {
+    background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 65%, #0D9488 100%);
+    color: #FFFFFF;
+    padding: 28px 30px;
+    border-radius: 12px;
+    margin-bottom: 18px;
+  }
+  .cover .badge {
+    display: inline-block;
+    background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .cover h1 {
+    margin: 0 0 8px 0;
+    font-size: 21pt;
+    line-height: 1.2;
+    color: #FFFFFF;
+    border: none;
+  }
+  .cover p {
+    margin: 0;
+    font-size: 10.5pt;
+    color: #E2E8F0;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin: 14px 0 20px 0;
+  }
+  .kpi {
+    background: #F8FAFC;
+    border: 1px solid #CBD5E1;
+    border-top: 4px solid #2563EB;
+    border-radius: 8px;
+    padding: 10px 12px;
+    page-break-inside: avoid;
+  }
+  .kpi.teal { border-top-color: #0D9488; }
+  .kpi.indigo { border-top-color: #4F46E5; }
+  .kpi.amber { border-top-color: #D97706; }
+  .kpi .val {
+    font-size: 14pt;
+    font-weight: 800;
+    color: #0F172A;
+    margin-bottom: 2px;
+  }
+  .kpi .lbl {
+    font-size: 8.2pt;
+    color: #475569;
+    line-height: 1.3;
+  }
+  h2 {
+    color: #0F172A;
+    font-size: 13.5pt;
+    margin: 22px 0 10px 0;
+    padding: 6px 12px;
+    background: #EFF6FF;
+    border-left: 5px solid #1D4ED8;
+    border-radius: 0 6px 6px 0;
+    page-break-after: avoid;
+  }
+  h3 {
+    color: #1E3A8A;
+    font-size: 11pt;
+    margin: 14px 0 6px 0;
+    page-break-after: avoid;
+  }
+  p, ul, ol {
+    margin: 6px 0 10px 0;
+  }
+  li {
+    margin-bottom: 4px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 8.9pt;
+    page-break-inside: avoid;
+  }
+  th {
+    background: #0F172A;
+    color: #FFFFFF;
+    text-align: left;
+    padding: 7px 8px;
+    font-weight: 700;
+    border: 1px solid #0F172A;
+  }
+  td {
+    padding: 6px 8px;
+    border: 1px solid #CBD5E1;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td {
+    background: #F8FAFC;
+  }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .good { color: #047857; font-weight: 700; }
+  .note-box {
+    background: #F0FDFA;
+    border: 1px solid #99F6E4;
+    border-left: 5px solid #0D9488;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin: 10px 0 14px 0;
+    font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+  .formula-card {
+    background: #F8FAFC;
+    border: 1px solid #CBD5E1;
+    border-left: 5px solid #4F46E5;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 10px 0 12px 0;
+    page-break-inside: avoid;
+  }
+  .formula-title {
+    font-weight: 700;
+    color: #312E81;
+    font-size: 10pt;
+    margin-bottom: 4px;
+  }
+  .formula-eq {
+    font-family: 'Cambria Math', 'Segoe UI', serif;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 5px;
+    padding: 6px 10px;
+    font-size: 10.3pt;
+    color: #0F172A;
+    margin: 5px 0;
+  }
+  .formula-ex {
+    font-size: 9.1pt;
+    color: #334155;
+    margin-top: 4px;
+  }
+  .fig {
+    margin: 12px 0 16px 0;
+    text-align: center;
+    page-break-inside: avoid;
+  }
+  .fig img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 4px;
+    background: #FFFFFF;
+  }
+  .fig-grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 10px 0 14px 0;
+    page-break-inside: avoid;
+  }
+  .fig-grid2 .fig {
+    margin: 0;
+  }
+  .caption {
+    font-size: 8.5pt;
+    color: #475569;
+    margin-top: 4px;
+    font-style: italic;
+  }
+  code {
+    background: #F1F5F9;
+    color: #0F172A;
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 8.8pt;
+  }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="badge">Laporan Teknis Komprehensif &bull; EduSense AIoT</div>
+  <h1>EDUSENSE: SMART CLASSROOM MONITORING AIoT</h1>
+  <p>Sistem Pemantauan Fokus &amp; Kantuk Siswa, Presensi Biometrik Wajah Real-Time, dan Otomasi Suhu Kipas Berbasis YOLO26s, MobileFaceNet ONNX, FastAPI, ESP32, Firebase &amp; Flutter</p>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi">
+    <div class="val">96,84%</div>
+    <div class="lbl"><b>Test mAP50 Global</b> (281 foto asli)<br>wajah: <b>97,80%</b> &bull; head_down: <b>95,88%</b></div>
+  </div>
+  <div class="kpi teal">
+    <div class="val">83,33%</div>
+    <div class="lbl"><b>Recall head_down CCTV</b> (@0.40)<br>Naik dari 71,43% (model lama @0.50)</div>
+  </div>
+  <div class="kpi indigo">
+    <div class="val">6 Mhs (512-D)</div>
+    <div class="lbl"><b>Presensi MobileFaceNet</b><br>Haar 3-Stage CLAHE + Cosine &ge; 0,46</div>
+  </div>
+  <div class="kpi amber">
+    <div class="val">25 kHz PWM</div>
+    <div class="lbl"><b>Kontrol Kipas ESP32</b><br>DHT22 + Hysteresis 0,5&deg;C (Lvl 0&ndash;3)</div>
+  </div>
+</div>
+
+<h2>BAB I. Pendahuluan &amp; Alur End-to-End (Input &rarr; Output)</h2>
+<p><strong>EduSense AIoT</strong> mengintegrasikan Computer Vision, Internet of Things (IoT), Backend FastAPI, Firebase Realtime Database, dan aplikasi mobile/web Flutter ke dalam satu alur kerja otomatis di ruang kelas. Tujuannya menggantikan absensi manual, memantau tingkat fokus maupun kantuk mahasiswa (<code>head_down</code>) secara objektif, dan menjaga kenyamanan suhu ruangan secara otomatis.</p>
+
+<div class="fig">
+  <img src="assets_laporan/diagram_1_end_to_end.png" alt="Diagram Alur End-to-End EduSense">
+  <div class="caption">Gambar 1.1 Arsitektur alur data End-to-End EduSense AIoT dari Input hingga Output.</div>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Tahap</th>
+      <th>Jalur 1: Monitoring Perilaku (YOLO26s)</th>
+      <th>Jalur 2: Presensi Biometrik Wajah</th>
+      <th>Jalur 3: Otomasi Kipas IoT (ESP32)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1. Input</strong></td>
+      <td>Video webcam laptop (Idx 0), USB eksternal (Idx 1&ndash;3), atau IP Cam / DroidCam resolusi <code>640&times;480</code> BGR.</td>
+      <td>Frame live webcam + dataset wajah 6 mahasiswa terdaftar (<code>15&ndash;30</code> foto tajam per NIM di <code>dataset_absensi/</code>).</td>
+      <td>Sensor <strong>DHT22</strong> pada <code>GPIO 15</code> membaca suhu (&deg;C) &amp; kelembaban (%) tiap <code>2,5 detik</code> + perintah mode user.</td>
+    </tr>
+    <tr>
+      <td><strong>2. Proses</strong></td>
+      <td>Inferensi <strong>YOLO26s</strong> di GPU RTX 4050 &rarr; threshold kalibrasi <code>0,40</code> + NMS <code>IoU &ge; 0,45</code> + anti-tumpuk lintas kelas + smoothing <code>hits &ge; 3</code> + tracker durasi (<code>3s</code> Tertidur, <code>600s</code> Valid).</td>
+      <td>Deteksi <strong>Haar 3-Stage + CLAHE</strong> (<code>min_size=48</code>, <code>std &ge; 20</code>, dual-cascade <code>IoU &ge; 0,30</code>) &rarr; Crop ROI + pad 15% + resize <code>112&times;112</code> &rarr; <strong>MobileFaceNet 512-D</strong> &rarr; L2-Norm &rarr; Cosine Sim <code>&ge; 0,46</code> (<code>&ge; 2</code> hits).</td>
+      <td>Firmware <code>GET</code> perintah terbaru dari Firebase &rarr; mode Auto menghitung Level <code>0&ndash;3</code> dengan ambang <code>28,0 / 29,5 / 31,0 &deg;C</code> + <strong>Hysteresis <code>0,5&deg;C</code></strong> + <strong>Kickstart <code>500ms</code></strong> &rarr; PWM 25 kHz.</td>
+    </tr>
+    <tr>
+      <td><strong>3. Backend &amp; Cloud</strong></td>
+      <td>FastAPI (<code>Single-Owner CameraManager</code>) render JPEG ke <code>/api/kamera/frame</code> &amp; kirim statistik ke <code>monitoring/latest</code> Firebase.</td>
+      <td>Simpan status Hadir/Terlambat/Tertidur + capture foto ke <code>presensi/{YYYY-MM-DD}/mahasiswa/{nim}</code>, <code>riwayat_presensi</code>, &amp; <code>presensi_today.json</code>.</td>
+      <td>ESP32 <code>PATCH</code> telemetri sensor ke <code>iot/kipas</code> Firebase tanpa menimpa pilihan mode user + cadangan ke endpoint <code>/api/iot</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>4. Output</strong></td>
+      <td>Live video (Hijau <i>Memperhatikan</i>, Oranye <i>Mencurigakan</i>, Merah <i>Tertidur</i>), Alert Banner merah, &amp; statistik Dashboard Flutter.</td>
+      <td>Kartu <strong>Hadir di Kelas</strong> (<code>Hadir/Total</code>), daftar hadir &amp; bukti foto real-time di <strong>Tab Presensi</strong>.</td>
+      <td>Putaran <strong>kipas DC fisik</strong> Level <code>0&ndash;3</code> via MOSFET <code>GPIO 18</code> &amp; kendali interaktif di <strong>Tab IoT Kipas</strong>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>BAB II. Model AI yang Digunakan &amp; Fungsinya</h2>
+<p>EduSense membagi beban kecerdasan buatan menjadi <strong>4 komponen terpisah</strong> agar tetap cepat (<i>real-time</i>) di laptop sekaligus akurat pada dua tugas berbeda (mengenali <em>perilaku</em> vs mengenali <em>identitas</em>):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>No</th>
+      <th>Model / Metode</th>
+      <th>File &amp; Lokasi</th>
+      <th>Input &rarr; Output</th>
+      <th>Fungsi &amp; Penjelasan Sederhana</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td><strong>YOLO26s (Custom Trained)</strong></td>
+      <td><code>backend/models/best.pt</code></td>
+      <td>RGB <code>640&times;640</code> &rarr; BBox + kelas <code>{0: wajah, 1: head_down}</code> + conf</td>
+      <td><strong>Mata Pengawas Kelas:</strong> Membaca satu ruangan sekaligus, membedakan mahasiswa memperhatikan (<code>wajah</code>) dan tertidur/menunduk (<code>head_down</code>) dari dekat hingga sudut CCTV jauh.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td><strong>Haar Cascade Multi-Stage</strong></td>
+      <td>3 XML bawaan OpenCV (<code>alt2</code>, <code>default</code>, <code>alt</code>)</td>
+      <td>Grayscale + CLAHE &rarr; Koordinat wajah <code>(x1,y1,x2,y2)</code></td>
+      <td><strong>Penjaga Pintu Cepat:</strong> Menemukan wajah frontal webcam dengan konfirmasi 2 cascade (<code>IoU &ge; 0,30</code>) + filter kontras dinding (<code>std &ge; 20</code>).</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td><strong>MobileFaceNet ONNX</strong></td>
+      <td><code>backend/models/mobilefacenet.onnx</code></td>
+      <td>Crop <code>112&times;112&times;3</code> normalisasi <code>[-1,1]</code> &rarr; Vektor <code>512-D</code></td>
+      <td><strong>Pemindai Sidik Jari Wajah:</strong> Mengekstrak 512 angka fitur biometrik unik wajah (jarak mata, hidung, rahang).</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td><strong>Prototype Centroid + Cosine Sim</strong></td>
+      <td><code>face_recognizer_manual.py</code> &amp; <code>face_database_centroids.npz</code></td>
+      <td>Vektor input <code>512-D</code> vs 6 centroid &rarr; NIM, Nama, skor <code>[-1,1]</code></td>
+      <td><strong>Pencocok Identitas Ringan:</strong> Mencocokkan vektor wajah ke rata-rata fitur 6 mahasiswa. Daftar mahasiswa baru tidak perlu retrain model.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="page-break"></div>
+<h2>BAB III. Arsitektur &amp; Struktur Model Secara Mendalam</h2>
+
+<h3>3.1 Struktur Lengkap Model YOLO26s (24 Blok: L00 &ndash; L23)</h3>
+<p>Hasil pembacaan langsung bobot <code>backend/models/best.pt</code> menunjukkan arsitektur <strong>YOLO26s End-to-End</strong> dengan <strong>24 blok utama</strong> (260 sub-layer train / 120 layer fused), <strong>9.949.412 parameter training</strong> (<strong>9.465.954 fused</strong>), dan komputasi <strong>20,8 GFLOPs</strong>:</p>
+
+<div class="fig">
+  <img src="assets_laporan/diagram_2_arsitektur_yolo26s.png" alt="Diagram Arsitektur YOLO26s 24 Blok">
+  <div class="caption">Gambar 3.1 Struktur 24 blok YOLO26s (Backbone L00&ndash;L10, Neck FPN+PANet L11&ndash;L22, Head L23) pada EduSense.</div>
+</div>
+
+<table>
+  <thead>
+    <tr><th>Blok</th><th>Zona</th><th>Modul / Lapisan</th><th>Input (<code>from</code>)</th><th>Peran Teknis</th><th class="num">Parameter</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>L00&ndash;L01</td><td>Backbone</td><td><code>Conv (3&rarr;32)</code> &rarr; <code>Conv (32&rarr;64)</code></td><td>Input 640&times;640</td><td>Ekstrak tepi awal &amp; perkecil peta fitur ke <code>160&times;160</code></td><td class="num">19.488</td></tr>
+    <tr><td>L02&ndash;L04</td><td>Backbone</td><td><code>C3k2</code> &rarr; <code>Conv</code> &rarr; <strong><code>C3k2 [P3]</code></strong></td><td>L01&ndash;L03</td><td>Peta fitur halus <strong><code>80&times;80</code> (256 ch)</strong> untuk wajah kecil jarak jauh</td><td class="num">277.152</td></tr>
+    <tr><td>L05&ndash;L06</td><td>Backbone</td><td><code>Conv</code> &rarr; <strong><code>C3k2 [P4]</code></strong></td><td>L04&ndash;L05</td><td>Peta fitur sedang <strong><code>40&times;40</code> (256 ch)</strong> untuk objek menengah</td><td class="num">936.448</td></tr>
+    <tr><td>L07&ndash;L08</td><td>Backbone</td><td><code>Conv</code> &rarr; <code>C3k2 (512 ch)</code></td><td>L06&ndash;L07</td><td>Representasi semantik dalam <code>20&times;20</code> (pose kepala/tubuh)</td><td class="num">2.561.024</td></tr>
+    <tr><td>L09</td><td>Backbone</td><td><code>SPPF (k=5)</code></td><td>L08</td><td>Pooling piramida cepat gabungan konteks sempit &amp; luas</td><td class="num">656.896</td></tr>
+    <tr><td>L10</td><td>Backbone</td><td><strong><code>C2PSA [P5]</code></strong></td><td>L09</td><td><i>Spatial Attention</i>: fokus ke manusia, redam noise meja/kursi</td><td class="num">990.976</td></tr>
+    <tr><td>L11&ndash;L13</td><td>Neck FPN</td><td><code>Upsample</code> + <code>Concat(L06)</code> + <code>C3k2</code></td><td>L10 + L06</td><td>Naikkan konteks <code>20&rarr;40</code> lalu gabung detail P4 (<code>256 ch</code>)</td><td class="num">477.184</td></tr>
+    <tr><td>L14&ndash;L16</td><td>Neck FPN</td><td><code>Upsample</code> + <code>Concat(L04)</code> + <strong><code>C3k2</code></strong></td><td>L13 + L04</td><td><strong>Output P3 (<code>80&times;80</code>, 128 ch)</strong>: wajah kecil punya konteks pose</td><td class="num">136.192</td></tr>
+    <tr><td>L17&ndash;L19</td><td>Neck PAN</td><td><code>Conv &darr;</code> + <code>Concat(L13)</code> + <strong><code>C3k2</code></strong></td><td>L16 + L13</td><td><strong>Output P4 (<code>40&times;40</code>, 256 ch)</strong>: gabung detail bawah + semantik atas</td><td class="num">526.592</td></tr>
+    <tr><td>L20&ndash;L22</td><td>Neck PAN</td><td><code>Conv &darr;</code> + <code>Concat(L10)</code> + <strong><code>C3k2</code></strong></td><td>L19 + L10</td><td><strong>Output P5 (<code>20&times;20</code>, 512 ch)</strong>: dominan untuk <code>head_down</code> besar</td><td class="num">2.434.048</td></tr>
+    <tr><td><strong>L23</strong></td><td><strong>Head</strong></td><td><strong><code>Detect (End-to-End One-to-One)</code></strong></td><td><strong>[L16, L19, L22]</strong></td><td>Prediksi koordinat BBox + skor 2 kelas (<code>wajah</code>, <code>head_down</code>)</td><td class="num"><strong>933.412</strong></td></tr>
+  </tbody>
+</table>
+
+<h3>3.2 Struktur Model MobileFaceNet ONNX &amp; Arsitektur Multi-Tier Sistem</h3>
+<ul>
+  <li><strong>MobileFaceNet ONNX (<code>mobilefacenet.onnx</code>):</strong> Jaringan CNN ringan berbasis <i>Depthwise Separable Convolution</i> dengan <strong>100 layer ONNX</strong> (output node <code>'516'</code>), menerima input <code>1&times;3&times;112&times;112</code> dan mengeluarkan vektor embedding <code>512</code> dimensi untuk dicocokkan menggunakan metrik sudut kosinus.</li>
+  <li><strong>Arsitektur Multi-Tier EduSense:</strong> (1) <em>Edge Acquisition</em> (Webcam + ESP32 DHT22/MOSFET) &rarr; (2) <em>AI &amp; Backend API Server</em> (FastAPI GPU RTX 4050 + Single-Owner Camera Thread + JWT Auth + <code>presensi_today.json</code>) &rarr; (3) <em>Cloud Storage Sync</em> (Firebase RTDB: <code>monitoring/latest</code>, <code>presensi/YYYY-MM-DD/mahasiswa</code>, <code>riwayat_presensi</code>, <code>iot/kipas</code>) &rarr; (4) <em>Flutter Client</em> (4 tab interaktif).</li>
+</ul>
+
+<h2>BAB IV. Segmentasi Citra &amp; Pengolahan Citra Digital</h2>
+
+<h3>4.1 Segmentasi Spasial ROI (Bounding Box &amp; Face Region Segmentation)</h3>
+<p>Proyek EduSense menerapkan <strong>Segmentasi Wilayah Spasial (<em>Region of Interest / ROI Segmentation</em>)</strong>—bukan segmentasi masking piksel (<i>semantic segmentation</i>) karena inferensi kelas harus berjalan lancar &ge; 20&ndash;30 FPS. Pada level wajah, <strong>Haar Cascade</strong> memisahkan wilayah persegi wajah mahasiswa dari latar belakang kelas, lalu fungsi <code>crop_by_box(..., pad=0.15)</code> memotong area ROI tersebut dengan bantalan 15% agar fitur dahi, mata, hidung, dan dagu utuh saat masuk ke <code>MobileFaceNet</code>. Pada level kelas, <strong>YOLO26s</strong> mensegmentasi setiap mahasiswa sebagai wilayah <code>wajah</code> atau <code>head_down</code> sehingga pelacak posisi duduk (<i>Centroid Tracker</i>) dapat memantau setiap individu secara terpisah.</p>
+
+<h3>4.2 Enam Tahap Pengolahan Citra Digital yang Diterapkan</h3>
+<ol>
+  <li><strong>Konversi Grayscale (<code>cv2.cvtColor BGR2GRAY</code>):</strong> Mengubah citra 3 kanal warna menjadi 1 kanal intensitas <code>0&ndash;255</code> sebagai prasyarat hitung ketajaman Laplacian dan deteksi Haar.</li>
+  <li><strong>Peningkatan Kontras CLAHE (<code>clipLimit=2.0, tileGridSize=(8,8)</code>) &amp; Histogram Equalization:</strong> Saat live camera (<code>strict_live=True</code>), CLAHE mencerahkan wajah di bagian kelas yang redup tanpa memperparah noise latar; saat membangun centroid (<code>strict_live=False</code>), dipakai <code>equalizeHist</code>.</li>
+  <li><strong>Filter Anti-Blur Variance of Laplacian (<code>clean_wajah.py</code>):</strong> Membuang foto buram bervariansi di bawah <code>100,0</code> dan mengambil hingga 15 foto paling tajam per mahasiswa.</li>
+  <li><strong>Filter Tekstur Tembok &amp; Dual-Cascade (<code>strict_live=True</code>):</strong> Wajib lolos kontras <code>std(ROI) &ge; 20,0</code> (menolak tembok/bayangan polos) dan dikonfirmasi 2 cascade berbeda (<code>alt2</code> &amp; <code>default</code>, <code>IoU &ge; 0,30</code>, ukuran min <code>48&times;48</code> px).</li>
+  <li><strong>Resize Standar &amp; Normalisasi Tensor Neural:</strong> Crop ROI wajah diubah menjadi <code>112&times;112</code> RGB (rentang <code>[-1, +1]</code>) untuk MobileFaceNet; frame live kamera di-resize ke <code>640&times;480</code> dan diubah menjadi <code>640&times;640</code> RGB untuk YOLO26s.</li>
+  <li><strong>Post-Processing Deteksi Live:</strong> Threshold kalibrasi <code>0,40</code> + same-class NMS <code>IoU &ge; 0,45</code> + anti-tumpuk lintas kelas (<code>wajah</code> vs <code>head_down</code>) + penggabungan label nama Haar ke kotak YOLO + smoothing <code>HEAD_DOWN_MIN_HITS = 3</code>.</li>
+</ol>
+
+<div class="fig-grid2">
+  <div class="fig">
+    <img src="bukti_pengolahan_citra/bukti_1_pipeline_wajah.png" alt="Bukti Pipeline Pengolahan Citra Wajah">
+    <div class="caption">Gambar 4.1 Bukti nyata tahapan deteksi wajah, crop ROI +15%, resize 112&times;112, hingga pencocokan centroid.</div>
+  </div>
+  <div class="fig">
+    <img src="bukti_pengolahan_citra/bukti_2_filter_blur_laplacian.png" alt="Bukti Filter Blur Laplacian">
+    <div class="caption">Gambar 4.2 Bukti pengujian Variance of Laplacian membedakan foto wajah tajam vs buram.</div>
+  </div>
+</div>
+
+<div class="fig">
+  <img src="bukti_pengolahan_citra/bukti_3_cctv_output_visualisasi.png" alt="Bukti Visualisasi Output CCTV EduSense">
+  <div class="caption">Gambar 4.3 Bukti visualisasi output akhir deteksi perilaku kelas dan penyaringan kotak pada CCTV EduSense.</div>
+</div>
+
+<div class="page-break"></div>
+<h2>BAB V. Dataset, Data Balancing, Augmentasi Data &amp; Augmentasi Fitur</h2>
+
+<h3>5.1 Komposisi Dataset Wajah &amp; Data Balancing Perilaku</h3>
+<ul>
+  <li><strong>Dataset Biometrik (<code>dataset/dataset_absensi/</code>):</strong> Memuat <strong>6 mahasiswa</strong> (<code>E41240068</code> Aditya fadni A [15], <code>E41241859</code> Adelia Hanifa Saharani [15], <code>E41241919</code> Abiyyu Ijlal Rasib Novamatin [30], <code>E41242025</code> Muhammad Rahamadhani [30], <code>E41242065</code> Muhammad Akbar Ellia Menang [15], <code>E421241234</code> zaidan alhafidz [15]).</li>
+  <li><strong>Penyeimbangan Dataset YOLO (<code>training/prepare_balanced_dataset.py</code>):</strong> Dataset asli memiliki <code>569</code> foto <code>wajah</code>-only dari video CCTV berurutan (hampir kembar) sehingga rasio awal timpang <strong>5,03 : 1</strong> (<code>2.049 wajah : 407 head_down</code>). Dilakukan pengurangan selektif (<em>stride 5</em>: <code>569 &rarr; 114</code> foto) dan penambahan 2 augmentasi deterministik pada <code>103</code> foto <code>head_down</code> CCTV (<code>103 &rarr; 309</code> foto). Total data latih menjadi <strong>991 foto</strong> dengan rasio seimbang <strong>1,95 : 1</strong> (<code>1.197 wajah : 613 head_down</code>), sedangkan split <code>val</code> (266) &amp; <code>test</code> (281) tetap 100% asli.</li>
+</ul>
+
+<div class="fig">
+  <img src="assets_laporan/diagram_3_balancing_dan_threshold.png" alt="Balancing Dataset dan Kalibrasi Threshold">
+  <div class="caption">Gambar 5.1 Kiri: Perbandingan jumlah data train sebelum vs sesudah balancing. Kanan: Kurva Precision &amp; Recall CCTV 0826+ menentukan titik optimal 0,40.</div>
+</div>
+
+<h3>5.2 Augmentasi Data vs Augmentasi Fitur (Backbone &ndash; Neck &ndash; Head)</h3>
+<div class="note-box">
+  <strong>Ringkas untuk Presentasi:</strong> <em>Augmentasi Data</em> memperkaya variasi <b>foto masukan</b> sebelum dilatih, sedangkan <em>Augmentasi Fitur</em> memperkaya <b>representasi angka di dalam otak model</b> saat foto diproses melewati Backbone, Neck, dan Head.
+</div>
+
+<table>
+  <thead>
+    <tr><th>Kategori</th><th>Teknik / Blok Spesifik</th><th>Cara Kerja &amp; Manfaat Langsung di EduSense</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Augmentasi Data Offline</strong></td><td><code>_aug_hflip</code> &amp; <code>_aug_light</code> (&alpha;=0.82/&beta;=-12 &amp; &alpha;=1.16/&beta;=+8+flip)</td><td>Menggandakan sampel <code>head_down</code> sudut CCTV (<code>103&rarr;309</code>) untuk kondisi tidur hadap kiri/kanan &amp; ruangan terang/redup.</td></tr>
+    <tr><td><strong>Augmentasi Data Online</strong></td><td><code>mosaic=0.3</code>, <code>degrees=6.0</code>, <code>scale=0.4</code>, <code>fliplr=0.5</code>, <code>hsv</code>, <code>erasing=0.1</code></td><td>Mensimulasikan variasi jarak kursi, kemiringan duduk, perubahan cahaya, dan bagian tubuh tertutup buku/tas.</td></tr>
+    <tr><td><strong>Augmentasi Fitur Backbone</strong></td><td><code>C3k2</code>, <code>SPPF</code>, &amp; <strong><code>C2PSA</code></strong> (L00&ndash;L10)</td><td><code>SPPF</code> menggabungkan konteks lokal &amp; luas; <code>C2PSA</code> memfokuskan bobot perhatian ke kepala/bahu dan meredam area kosong.</td></tr>
+    <tr><td><strong>Augmentasi Fitur Neck</strong></td><td><strong>FPN</strong> (Top-Down) + <strong>PANet</strong> (Bottom-Up) (L11&ndash;L22)</td><td>FPN membawa pemahaman pose dari atas ke peta <code>80&times;80</code> (wajah jauh); PANet membawa ketajaman tepi ke <code>40&times;40</code> &amp; <code>20&times;20</code> (box lebih rapat).</td></tr>
+    <tr><td><strong>Augmentasi Fitur Head</strong></td><td><code>Detect</code> End-to-End <i>Decoupled</i> (L23)</td><td>Memisahkan cabang koordinat kotak dan cabang klasifikasi kelas agar posisi akurat tanpa menurunkan confidence kelas.</td></tr>
+  </tbody>
+</table>
+
+<h2>BAB VI. Rumus Matematika &amp; Contoh Perhitungan Numerik Nyata</h2>
+
+<div class="formula-card">
+  <div class="formula-title">1. Konversi RGB ke Grayscale (ITU-R BT.601)</div>
+  <div class="formula-eq">Y = 0,299 &times; R + 0,587 &times; G + 0,114 &times; B</div>
+  <div class="formula-ex"><strong>Contoh Hitung:</strong> Piksel wajah <code>(R=180, G=140, B=110)</code> &rarr; <code>Y = 0,299(180) + 0,587(140) + 0,114(110) = 53,82 + 82,18 + 12,54 = 148,54 (&approx; 149)</code>.</div>
+</div>
+
+<div class="formula-card">
+  <div class="formula-title">2. Filter Blur Variance of Laplacian (<code>clean_wajah.py</code>, batas = 100,0)</div>
+  <div class="formula-eq">&sigma;&sup2;<sub>Lap</sub> = Var(&Delta;I), &nbsp;dengan kernel L = [[0, 1, 0], [1, -4, 1], [0, 1, 0]]</div>
+  <div class="formula-ex"><strong>Contoh Hitung:</strong> Jika respons tepi pada 4 piksel bernilai <code>[-18, 22, -14, 10]</code> (&mu; = 0), maka <code>&sigma;&sup2;<sub>Lap</sub> = (324 + 484 + 196 + 100) / 4 = 276,0 &gt; 100,0</code> &rarr; <strong>Foto Tajam (Lolos)</strong>.</div>
+</div>
+
+<div class="formula-card">
+  <div class="formula-title">3. Filter Kontras ROI Anti-Dinding (<code>std(ROI) &ge; 20,0</code>)</div>
+  <div class="formula-eq">&sigma;<sub>ROI</sub> = &radic;( (1/N) &Sigma; (I<sub>i</sub> &minus; &mu;<sub>ROI</sub>)&sup2; )</div>
+  <div class="formula-ex"><strong>Contoh Hitung:</strong> Dinding polos <code>[120, 122, 119, 121]</code> (&mu;=120,5) &rarr; <code>&sigma; = 1,12 &lt; 20,0</code> (<strong>Ditolak</strong>). Wajah asli memiliki bayangan mata gelap &amp; pipi terang sehingga <code>&sigma; &gt; 45,0 &ge; 20,0</code> (<strong>Lolos</strong>).</div>
+</div>
+
+<div class="formula-card">
+  <div class="formula-title">4. Normalisasi Piksel MobileFaceNet &amp; 5. L2-Normalization Vektor</div>
+  <div class="formula-eq">I<sub>norm</sub> = (I &minus; 127,5) / 128,0 &isin; [-1, 1] &nbsp;&nbsp;|&nbsp;&nbsp; v&#770; = v / &radic;(&Sigma; v<sub>i</sub>&sup2;)</div>
+  <div class="formula-ex"><strong>Contoh Hitung:</strong> Piksel <code>255</code> &rarr; <code>(255&minus;127,5)/128 = +0,996</code>. Untuk vektor mentah 3D <code>v = [3, 4, 0]</code>: panjang <code>&radic;(3&sup2;+4&sup2;+0&sup2;) = 5</code>, sehingga <code>v&#770; = [0,6; 0,8; 0,0]</code> (panjang tepat 1,0).</div>
+</div>
+
+<div class="formula-card">
+  <div class="formula-title">6. Prototype Centroid Mahasiswa &amp; 7. Cosine Similarity + Euclidean Distance</div>
+  <div class="formula-eq">c<sub>k</sub> = (1/N) &Sigma; v&#770;<sub>j</sub>, &nbsp; c&#770;<sub>k</sub> = c<sub>k</sub> / ||c<sub>k</sub>||<sub>2</sub> &nbsp;&nbsp;|&nbsp;&nbsp; Sim(x&#770;, c&#770;<sub>k</sub>) = &Sigma;(x&#770;<sub>i</sub> &times; c&#770;<sub>k,i</sub>), &nbsp; d<sub>E</sub> = &radic;(2(1 &minus; Sim))</div>
+  <div class="formula-ex"><strong>Contoh Hitung:</strong> Dua vektor wajah Adelia <code>[0,60; 0,80; 0]</code> &amp; <code>[0,80; 0,60; 0]</code> dirata-rata &rarr; <code>[0,70; 0,70; 0]</code> &rarr; dinormalisasi L2 menjadi <code>c&#770;<sub>k</sub> = [0,7071; 0,7071; 0]</code>. Saat kamera live menghasilkan <code>x&#770; = [0,60; 0,80; 0]</code>: <code>Sim = (0,60&times;0,7071)+(0,80&times;0,7071) = 0,9900 &ge; 0,46</code> (<strong>Dikenal</strong>) dan <code>d<sub>E</sub> = &radic;(2(1&minus;0,9900)) = 0,1414</code>.</div>
+</div>
+
+<div class="formula-card">
+  <div class="formula-title">8. Intersection over Union (IoU) Anti-Tumpuk &amp; 9. Jarak Centroid Tracker</div>
+  <div class="formula-eq">IoU(A,B) = Area(A &cap; B) / [Area(A) + Area(B) &minus; Area(A &cap; B)] &nbsp;&nbsp;|&nbsp;&nbsp; d = &radic;((cx<sub>1</sub>&minus;cx<sub>2</sub>)&sup2; + (cy<sub>1</sub>&minus;cy<sub>2</sub>)&sup2;) &le; max(110, 0,9&times;lebar)</div>
+  <div class="formula-ex"><strong>Contoh Hitung:</strong> Kotak <code>A=(100,100,200,200)</code> (luas 10.000) bertumpuk dengan <code>B=(120,120,220,220)</code> (luas 10.000). Irisan <code>80&times;80 = 6.400</code> &rarr; <code>IoU = 6.400 / (10.000+10.000&minus;6.400) = 0,4706 &ge; 0,45</code> &rarr; kotak lemah dihapus! Untuk tracker, jika kotak bergeser dari <code>(300,200)</code> ke <code>(312,205)</code>, <code>d = &radic;(12&sup2;+5&sup2;) = 13 px &le; 110 px</code> &rarr; dihitung orang yang sama (<code>hits += 1</code>).</div>
+</div>
+
+<div class="formula-card">
+  <div class="formula-title">10. Metrik Evaluasi Deteksi (Dihitung Langsung dari Data Nyata <code>test @0.40</code>)</div>
+  <div class="formula-eq">Precision = TP / (TP + FP) &nbsp;|&nbsp; Recall = TP / (TP + FN) &nbsp;|&nbsp; F1 = 2 &times; P &times; R / (P + R)</div>
+  <div class="formula-ex"><strong>Contoh Hitung Nyata Model Akhir:</strong><br>
+  &bull; <strong><code>head_down</code> (123 objek nyata):</strong> <code>TP=110, FP=7, FN=13</code> &rarr; <code>P = 110/117 = <strong>94,02%</strong></code>, <code>R = 110/123 = <strong>89,43%</strong></code>, <code>F1 = 2(0,9402)(0,8943)/(0,9402+0,8943) = <strong>91,67%</strong></code>.<br>
+  &bull; <strong><code>wajah</code> (438 objek nyata):</strong> <code>TP=420, FP=19, FN=18</code> &rarr; <code>P = 420/439 = <strong>95,67%</strong></code>, <code>R = 420/438 = <strong>95,89%</strong></code>, <code>F1 = <strong>95,78%</strong></code>.</div>
+</div>
+
+<div class="formula-card">
+  <div class="formula-title">11. Kontrol Duty Cycle PWM Kipas ESP32 &amp; Hysteresis 0,5&deg;C</div>
+  <div class="formula-eq">Duty Cycle (%) = (PWM / 255) &times; 100% &nbsp;&nbsp;|&nbsp;&nbsp; Batas Turun = Ambang Naik &minus; 0,5&deg;C</div>
+  <div class="formula-ex"><strong>Contoh Hitung:</strong> Level 1 (<code>PWM=160</code>) = <code>(160/255)&times;100% = <strong>62,7%</strong></code>; Level 2 (<code>PWM=210</code>) = <code><strong>82,4%</strong></code>; Level 3 (<code>PWM=255</code>) = <code><strong>100%</strong></code>. Saat suhu naik ke <code>29,5&deg;C</code> kipas masuk Level 2; jika turun tipis ke <code>29,2&deg;C</code> kipas bertahan di Level 2 karena baru turun ke Level 1 di <code>29,5 &minus; 0,5 = <strong>29,0&deg;C</strong></code>.</div>
+</div>
+
+<div class="page-break"></div>
+<h2>BAB VII. Hasil Training Model &amp; Evaluasi Before vs After</h2>
+
+<h3>7.1 Konfigurasi Training &amp; Tren Loss 12 Epoch (RTX 4050)</h3>
+<p>Fine-tuning offline dimulai dari bobot awal <code>best_backup_original.pt</code> menggunakan optimizer <code>AdamW</code> (<code>lr0=0,0002</code>, <code>warmup_bias_lr=0,001</code>, <code>cos_lr=True</code>, <code>cls=0,8</code>, <code>batch=16</code>, <code>imgsz=640</code>, <code>AMP FP16</code>). Loss pelatihan turun konsisten: <code>train/box_loss</code> dari <strong>0,9124 &rarr; 0,7368</strong> dan <code>train/cls_loss</code> dari <strong>0,6770 &rarr; 0,4777</strong>.</p>
+
+<div class="fig">
+  <img src="../training/runs/yolo26s_balanced_ft/results.png" alt="Grafik Hasil Training 12 Epoch YOLO26s">
+  <div class="caption">Gambar 7.1 Kurva loss dan metrik validasi sepanjang 12 epoch fine-tuning YOLO26s pada GPU RTX 4050.</div>
+</div>
+
+<h3>7.2 Perbandingan Before vs After &amp; Kalibrasi Threshold 0,40</h3>
+<table>
+  <thead>
+    <tr>
+      <th>Split &amp; Cakupan</th>
+      <th>Kelas</th>
+      <th class="num">P (Before&rarr;After)</th>
+      <th class="num">R (Before&rarr;After)</th>
+      <th class="num">F1 (Before&rarr;After)</th>
+      <th class="num">mAP50 (Before&rarr;After)</th>
+      <th class="num">mAP50-95 (Before&rarr;After)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>val</code> (266 img)</td><td><code>wajah</code></td><td class="num">0.8876 &rarr; 0.8965</td><td class="num">0.9189 &rarr; 0.9122</td><td class="num">0.9030 &rarr; 0.9042</td><td class="num">0.9180 &rarr; 0.9072</td><td class="num">0.5209 &rarr; 0.5139</td></tr>
+    <tr><td><code>val</code> (266 img)</td><td><code>head_down</code></td><td class="num">1.0000 &rarr; 0.9901</td><td class="num">0.9052 &rarr; 0.9064</td><td class="num">0.9503 &rarr; 0.9464</td><td class="num">0.9871 &rarr; 0.9726</td><td class="num good">0.7693 &rarr; 0.7777</td></tr>
+    <tr><td><code>val</code> (266 img)</td><td><code>all</code></td><td class="num">0.9438 &rarr; 0.9433</td><td class="num">0.9121 &rarr; 0.9093</td><td class="num">0.9277 &rarr; 0.9260</td><td class="num">0.9525 &rarr; 0.9399</td><td class="num good">0.6451 &rarr; 0.6458</td></tr>
+    <tr><td><code>test</code> (281 img)</td><td><code>wajah</code></td><td class="num good">0.9426 &rarr; 0.9552</td><td class="num good">0.9543 &rarr; 0.9589</td><td class="num good">0.9484 &rarr; 0.9570</td><td class="num good">0.9643 &rarr; 0.9780</td><td class="num">0.6735 &rarr; 0.6576</td></tr>
+    <tr><td><code>test</code> (281 img)</td><td><code>head_down</code></td><td class="num">0.9582 &rarr; 0.9368</td><td class="num">0.9310 &rarr; 0.9024</td><td class="num">0.9444 &rarr; 0.9193</td><td class="num">0.9611 &rarr; 0.9588</td><td class="num good">0.6605 &rarr; 0.6897</td></tr>
+    <tr><td><code>test</code> (281 img)</td><td><code>all</code></td><td class="num">0.9504 &rarr; 0.9460</td><td class="num">0.9427 &rarr; 0.9307</td><td class="num">0.9465 &rarr; 0.9383</td><td class="num good">0.9627 &rarr; 0.9684</td><td class="num good">0.6670 &rarr; 0.6737</td></tr>
+    <tr><td><code>val CCTV 0826+</code> (@0.40)</td><td><code>wajah</code></td><td class="num">0.9140 &rarr; 0.9124</td><td class="num good">0.8543 &rarr; 0.8894</td><td class="num good">0.8831 &rarr; 0.9008</td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td><code>val CCTV 0826+</code> (@0.40)</td><td><code>head_down</code></td><td class="num good">1.0000 &rarr; 1.0000</td><td class="num">0.7353 &rarr; 0.7353</td><td class="num">0.8475 &rarr; 0.8475</td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td><code>test CCTV 0826+</code> (@0.40)</td><td><code>wajah</code></td><td class="num">0.9654 &rarr; 0.9659</td><td class="num good">0.9453 &rarr; 0.9583</td><td class="num good">0.9553 &rarr; 0.9621</td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td><code>test CCTV 0826+</code> (@0.40)</td><td><code>head_down</code></td><td class="num">1.0000 &rarr; 0.8750</td><td class="num good">0.7857 &rarr; 0.8333</td><td class="num">0.8800 &rarr; 0.8537</td><td class="num">-</td><td class="num">-</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Alasan Kalibrasi Threshold <code>0,40</code>:</strong> Threshold lama <code>0,48</code> membuang deteksi <code>head_down</code> jarak jauh CCTV (recall hanya <code>55,9%</code> val / <code>71,4%</code> test di <code>0,50</code>), sedangkan <code>0,30</code> menurunkan Precision test CCTV menjadi <code>78,0%</code> (11 FP). Nilai <strong><code>0,40</code></strong> menjadi titik keseimbangan optimal ditambah filter <code>HEAD_DOWN_MIN_HITS = 3</code>.</p>
+
+<div class="fig-grid2">
+  <div class="fig">
+    <img src="../training/runs/yolo26s_balanced_ft/confusion_matrix.png" alt="Confusion Matrix Fine-Tuned YOLO26s">
+    <div class="caption">Gambar 7.2 Confusion Matrix model hasil fine-tuning pada data validasi.</div>
+  </div>
+  <div class="fig">
+    <img src="../training/runs/yolo26s_balanced_ft/BoxPR_curve.png" alt="Kurva Precision Recall YOLO26s">
+    <div class="caption">Gambar 7.3 Kurva Precision&ndash;Recall (BoxPR) dua kelas perilaku siswa.</div>
+  </div>
+</div>
+
+<div class="fig">
+  <img src="../training/runs/yolo26s_balanced_ft/val_batch0_pred.jpg" alt="Contoh Hasil Prediksi Validasi Batch 0">
+  <div class="caption">Gambar 7.4 Contoh hasil deteksi nyata pada batch validasi campuran close-up &amp; ruang kelas CCTV.</div>
+</div>
+
+<h2>BAB VIII. Subsistem IoT ESP32, Flutter App, Keamanan &amp; Perbaikan Sistem</h2>
+
+<table>
+  <thead>
+    <tr><th>Level Kipas</th><th>Syarat Suhu Auto</th><th>Batas Turun (Hysteresis 0,5&deg;C)</th><th>PWM (8-bit)</th><th>Duty Cycle</th><th>Keterangan Operasional</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Level 0 (Mati)</strong></td><td><code>&lt; 28,0 &deg;C</code></td><td><code>&le; 27,5 &deg;C</code> dari Level 1</td><td class="num"><code>0</code></td><td class="num">0,0%</td><td>Ruangan sejuk; kipas mati hemat daya.</td></tr>
+    <tr><td><strong>Level 1 (Pelan)</strong></td><td><code>28,0 &ndash; 29,4 &deg;C</code></td><td><code>&le; 29,0 &deg;C</code> dari Level 2</td><td class="num"><code>160</code></td><td class="num">62,7%</td><td>Kickstart <code>500ms</code> PWM 255 bila berawal dari mati.</td></tr>
+    <tr><td><strong>Level 2 (Sedang)</strong></td><td><code>29,5 &ndash; 30,9 &deg;C</code></td><td><code>&le; 30,5 &deg;C</code> dari Level 3</td><td class="num"><code>210</code></td><td class="num">82,4%</td><td>Sirkulasi kelas mulai ramai &amp; hangat.</td></tr>
+    <tr><td><strong>Level 3 (Maksimal)</strong></td><td><code>&ge; 31,0 &deg;C</code></td><td>Bertahan hingga <code>&le; 30,5 &deg;C</code></td><td class="num"><code>255</code></td><td class="num">100,0%</td><td>Pendinginan penuh ruang kelas panas.</td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Aplikasi Flutter 4 Tab &amp; Keamanan:</strong> Tab <em>Monitoring</em> (Live CCTV, switch webcam 0/1/2/3/Auto/IP Cam, kartu Hadir/Fokus/Tidur), Tab <em>Presensi</em> (bukti foto, riwayat, override, reset sesi), Tab <em>IoT Kipas</em> (suhu, kelembaban, mode Auto/Manual), Tab <em>Profil</em> (JWT auth, OTP email, registrasi wajah baru).</li>
+  <li><strong>Perbaikan Stabilitas Demo:</strong> (1) Auto-rebuild cache 6 mahasiswa; (2) Penghapusan bug timpa status ke Alpha + simpan lokal <code>presensi_today.json</code>; (3) Kunci query Firebase ke hari ini + larang pakai ulang foto absen saat ticker tidur; (4) Kartu "Hadir di Kelas" terhubung langsung ke <code>PresensiService</code>; (5) Refactor <em>Single-Owner Thread</em> pada <code>CameraManager</code> + <code>OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS=0</code> + 1-klik <code>Ke Internal (0)</code> mengatasi hang saat pindah webcam eksternal.</li>
+</ul>
+
+<h2>BAB IX. Kesimpulan &amp; Saran</h2>
+<p><strong>Kesimpulan:</strong> EduSense AIoT menyatukan Computer Vision (<strong>YOLO26s</strong> + <strong>Haar Cascade CLAHE</strong> + <strong>MobileFaceNet ONNX 512-D</strong>), kontrol <strong>IoT ESP32 PWM 25 kHz</strong>, dan <strong>Flutter + FastAPI + Firebase</strong> dalam satu alur otomatis dari kamera/sensor hingga aksi dashboard &amp; kipas. Penyeimbangan dataset (<code>5,03:1 &rarr; 1,95:1</code>), fine-tuning 12 epoch di RTX 4050, kalibrasi threshold <code>0,40</code>, smoothing <code>hits &ge; 3</code>, serta perbaikan arsitektur webcam dan sinkronisasi presensi menghasilkan sistem demo yang akurat (<code>test mAP50 = 96,84%</code>) dan stabil.</p>
+<p><strong>Saran:</strong> Menambah 50&ndash;100 foto ruang kelas kosong (<em>negative samples</em>), menyeragamkan ukuran anotasi pada skrip auto-label, melengkapi kredensial admin Firebase pada backend <code>.env</code>, dan menambah fitur ekspor laporan presensi CSV/PDF langsung dari aplikasi dosen.</p>
+
+</body>
+</html>

@@ -115,18 +115,20 @@ class ManualFaceRecognizer:
             return []
 
         # Mode strict_live: anti false-positive saat tidak ada mahasiswa di depan kamera
-        eff_min = max(min_size, 68)
+        eff_min = max(min_size, 48)
+        gray_det = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray_raw)
         primary = self._cascades[0]
         rects1 = primary.detectMultiScale(
-            gray_raw, scaleFactor=1.1, minNeighbors=6, minSize=(eff_min, eff_min)
+            gray_det, scaleFactor=1.1, minNeighbors=5, minSize=(eff_min, eff_min)
         )
         if len(rects1) == 0:
             return []
 
         secondary = self._cascades[1] if len(self._cascades) > 1 else None
+        sec_min = max(32, eff_min - 8)
         rects2 = (
             secondary.detectMultiScale(
-                gray_raw, scaleFactor=1.1, minNeighbors=5, minSize=(eff_min - 8, eff_min - 8)
+                gray_det, scaleFactor=1.1, minNeighbors=4, minSize=(sec_min, sec_min)
             )
             if secondary is not None
             else rects1
@@ -136,10 +138,10 @@ class ManualFaceRecognizer:
         for (x, y, bw, bh) in rects1:
             roi = gray_raw[max(0, y):y + bh, max(0, x):x + bw]
             # Tolak area tembok/bayangan polos yang deviasi kontrasnya rendah
-            if roi.size == 0 or float(np.std(roi)) < 22.0:
+            if roi.size == 0 or float(np.std(roi)) < 20.0:
                 continue
             b1 = (int(x), int(y), int(x + bw), int(y + bh))
-            # Wajib dikonfirmasi oleh cascade kedua pada posisi yang beririsan (IoU >= 0.35)
+            # Wajib dikonfirmasi oleh cascade kedua pada posisi yang beririsan (IoU >= 0.30)
             matched_second = False
             for (x2, y2, bw2, bh2) in rects2:
                 b2 = (int(x2), int(y2), int(x2 + bw2), int(y2 + bh2))
@@ -149,7 +151,7 @@ class ManualFaceRecognizer:
                 if inter > 0:
                     area1 = (b1[2] - b1[0]) * (b1[3] - b1[1])
                     area2 = (b2[2] - b2[0]) * (b2[3] - b2[1])
-                    if inter / float(max(1, area1 + area2 - inter)) >= 0.35:
+                    if inter / float(max(1, area1 + area2 - inter)) >= 0.30:
                         matched_second = True
                         break
             if matched_second:
@@ -252,27 +254,54 @@ class ManualFaceRecognizer:
             return v
         return v / norm_l2
 
+    def _find_dataset_dir(self) -> Optional[str]:
+        candidate_dirs = [
+            os.path.join(PROJECT_ROOT, "dataset", "dataset_absensi"),
+            os.path.join(PROJECT_ROOT, "EduSense_Project", "dataset_absensi"),
+            os.path.join(BASE_DIR, "dataset_absensi"),
+        ]
+        for d in candidate_dirs:
+            if os.path.isdir(d):
+                return d
+        return None
+
+    @staticmethod
+    def _scan_dataset_nims(dataset_dir: str) -> set:
+        nims = set()
+        for folder in sorted(os.listdir(dataset_dir)):
+            folder_path = os.path.join(dataset_dir, folder)
+            if not os.path.isdir(folder_path):
+                continue
+            has_imgs = any(
+                f.lower().endswith(('.jpg', '.jpeg', '.png'))
+                for f in os.listdir(folder_path)
+            )
+            if has_imgs:
+                nims.add(folder.split("_")[0])
+        return nims
+
     def bangun_database_mahasiswa(self, force_recompute: bool = False) -> None:
         """
         RUMUS 2: Menghitung Prototype Centroid per Mahasiswa
         c_k = (1 / N) * sum(v_j)
         c_hat = c_k / ||c_k||_2
         """
+        dataset_dir = self._find_dataset_dir()
+
         if self.centroids and not force_recompute:
-            print(f"[INFO] Menggunakan cache centroid tersimpan ({len(self.centroids)} mahasiswa).")
-            return
-
-        candidate_dirs = [
-            os.path.join(PROJECT_ROOT, "dataset", "dataset_absensi"),
-            os.path.join(PROJECT_ROOT, "EduSense_Project", "dataset_absensi"),
-            os.path.join(BASE_DIR, "dataset_absensi"),
-        ]
-
-        dataset_dir = None
-        for d in candidate_dirs:
-            if os.path.isdir(d):
-                dataset_dir = d
-                break
+            if dataset_dir:
+                disk_nims = self._scan_dataset_nims(dataset_dir)
+                cached_nims = set(self.centroids.keys())
+                if disk_nims == cached_nims:
+                    print(f"[INFO] Menggunakan cache centroid tersimpan ({len(self.centroids)} mahasiswa).")
+                    return
+                print(
+                    f"[INFO] Perubahan folder dataset_absensi terdeteksi "
+                    f"(cache={len(cached_nims)}, disk={len(disk_nims)}), membangun ulang centroid..."
+                )
+            else:
+                print(f"[INFO] Menggunakan cache centroid tersimpan ({len(self.centroids)} mahasiswa).")
+                return
 
         if not dataset_dir:
             print("[WARNING] Folder dataset_absensi tidak ditemukan!")

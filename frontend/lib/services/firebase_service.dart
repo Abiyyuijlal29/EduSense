@@ -32,9 +32,17 @@ class FirebaseService {
     }
   }
 
-  // Sesi presensi terbaru
-  Query get _presensiQuery =>
-      _db.ref('presensi').orderByKey().limitToLast(1);
+  String get _todayKey {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  // Sesi presensi hari ini (mencegah data/capture tanggal lama terbaca)
+  DatabaseReference get _presensiQuery =>
+      _db.ref('presensi/$_todayKey/mahasiswa');
 
   // Ruangan IoT di node iot_ruangan atau node iot langsung
   Query get _iotQuery => _db.ref('iot_ruangan').limitToFirst(1);
@@ -44,24 +52,29 @@ class FirebaseService {
     if (!snap.exists || snap.value == null) return null;
     try {
       Map? mhs;
-      if (snap.children.isNotEmpty) {
+      final direct = _toMap(snap.value);
+      if (direct != null) {
+        if (direct['mahasiswa'] is Map) {
+          mhs = direct['mahasiswa'] as Map;
+        } else if (direct.values.any(
+          (v) => v is Map && (v.containsKey('nim') || v.containsKey('status')),
+        )) {
+          mhs = direct;
+        }
+      }
+      if (mhs == null && snap.children.isNotEmpty) {
         final firstVal = snap.children.first.value;
         final sesi = _toMap(firstVal);
         if (sesi != null && sesi['mahasiswa'] is Map) {
           mhs = sesi['mahasiswa'] as Map;
         }
       }
-      final direct = _toMap(snap.value);
-      if (mhs == null && direct != null) {
-        if (direct['mahasiswa'] is Map) {
-          mhs = direct['mahasiswa'] as Map;
-        }
-      }
 
       if (mhs == null || mhs.isEmpty) return null;
       return mhs.values
+          .whereType<Map>()
           .map((v) =>
-              MahasiswaPresensi.fromJson(Map<String, dynamic>.from(v as Map)))
+              MahasiswaPresensi.fromJson(Map<String, dynamic>.from(v)))
           .toList();
     } catch (e) {
       debugPrint('[FirebaseService] _parsePresensi error: $e');

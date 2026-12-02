@@ -62,6 +62,13 @@ class PresensiService {
   bool _isResetting = false;
   int _lastResetEpochMs = 0;
   Timer? _sleepTicker;
+  final Completer<void> _initialLoadCompleter = Completer<void>();
+
+  void _completeInitialLoad() {
+    if (!_initialLoadCompleter.isCompleted) {
+      _initialLoadCompleter.complete();
+    }
+  }
 
   void init() {
     if (_isListening) return;
@@ -79,6 +86,7 @@ class PresensiService {
     final db = _db;
     if (db == null) {
       _loadDefaultSeedData();
+      _completeInitialLoad();
       return;
     }
 
@@ -88,6 +96,7 @@ class PresensiService {
         if (_isResetting) return;
         if (!event.snapshot.exists || event.snapshot.value == null) {
           await _seedInitialFirebaseData();
+          _completeInitialLoad();
           return;
         }
 
@@ -124,21 +133,26 @@ class PresensiService {
           _studentCache.clear();
           _studentCache.addAll(updated);
           _notifyListeners();
+          _completeInitialLoad();
           if (foundLegacyDummy) {
             for (final m in updated.values) {
               await _syncStudentToFirebase(m);
             }
           }
+        } else {
+          _completeInitialLoad();
         }
       }, onError: (e) {
         debugPrint('[PresensiService] onValue error: $e');
         if (_studentCache.isEmpty) {
           _loadDefaultSeedData();
         }
+        _completeInitialLoad();
       });
     } catch (e) {
       debugPrint('[PresensiService] setupListener error: $e');
       _loadDefaultSeedData();
+      _completeInitialLoad();
     }
   }
 
@@ -318,6 +332,12 @@ class PresensiService {
   ) async {
     final List<Map<String, dynamic>> pendingManualConfirmations = [];
     if (_isResetting) return pendingManualConfirmations;
+    if (!_isListening) init();
+    await _initialLoadCompleter.future.timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
+    if (_isResetting) return pendingManualConfirmations;
     bool changed = false;
 
     for (final raw in backendStudents) {
@@ -328,32 +348,42 @@ class PresensiService {
       final existing = _studentCache[nim];
       final incoming = MahasiswaPresensi.fromJson(raw);
 
-      // Pastikan mahasiswa baru dari database wajah backend otomatis muncul
-      if (existing == null) {
-        final cleanNew = incoming.isAlpha
-            ? incoming
-            : incoming.copyWith(
-                status: 'Alpha',
-                jamKehadiran: '-',
-                jamKejadianTerakhir: '-',
-                aktivitasTerakhir: 'Menunggu Deteksi Kamera',
-                lastCaptureUrl: null,
-                riwayat: const [],
-              );
-        _studentCache[nim] = cleanNew;
-        await _syncStudentToFirebase(cleanNew);
-        changed = true;
-        continue;
-      }
-
       // Abaikan data deteksi dari backend yang berasal dari SEBELUM tombol Reset Sesi ditekan
       final double detEpochSec = (raw['detected_at_epoch'] is num)
           ? (raw['detected_at_epoch'] as num).toDouble()
           : 0.0;
       final int detEpochMs = (detEpochSec * 1000).round();
-      if (!incoming.isAlpha &&
+      final bool isPreResetDetection = !incoming.isAlpha &&
           _lastResetEpochMs > 0 &&
-          (detEpochMs <= _lastResetEpochMs)) {
+          (detEpochMs <= _lastResetEpochMs);
+
+      // Pastikan mahasiswa dari database wajah backend tersimpan tanpa menghapus status Hadir yang valid
+      if (existing == null) {
+        if (!incoming.isAlpha && !isPreResetDetection) {
+          _studentCache[nim] = incoming;
+          await _syncStudentToFirebase(incoming);
+          for (final h in incoming.riwayat) {
+            await _saveHistoryItemToFirebase(nim, h);
+          }
+        } else {
+          final cleanNew = incoming.isAlpha
+              ? incoming
+              : incoming.copyWith(
+                  status: 'Alpha',
+                  jamKehadiran: '-',
+                  jamKejadianTerakhir: '-',
+                  aktivitasTerakhir: 'Menunggu Deteksi Kamera',
+                  lastCaptureUrl: null,
+                  riwayat: const [],
+                );
+          _studentCache[nim] = cleanNew;
+          await _syncStudentToFirebase(cleanNew);
+        }
+        changed = true;
+        continue;
+      }
+
+      if (isPreResetDetection) {
         continue;
       }
 
@@ -378,8 +408,10 @@ class PresensiService {
       final statusChanged = existing.status != incoming.status && !existing.isTertidur;
       final timeChanged = incoming.jamKejadianTerakhir != existing.jamKejadianTerakhir &&
           incoming.jamKejadianTerakhir != '-';
+      final sleepChanged = existing.isSleepingNow != incoming.isSleepingNow ||
+          existing.totalTidurMenitHariIni != incoming.totalTidurMenitHariIni;
 
-      if (statusChanged || hasNewCapture || timeChanged) {
+      if (statusChanged || hasNewCapture || timeChanged || sleepChanged) {
         // Gabungkan riwayat tanpa duplikasi berdasarkan ID
         final Map<String, AttendanceHistoryItem> histMap = {
           for (final h in existing.riwayat) h.id: h,
@@ -394,6 +426,11 @@ class PresensiService {
         final mergedHistory = histMap.values.toList()
           ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
+        final mergedSleepMinutes =
+            incoming.totalTidurMenitHariIni > existing.totalTidurMenitHariIni
+                ? incoming.totalTidurMenitHariIni
+                : existing.totalTidurMenitHariIni;
+
         final updated = existing.copyWith(
           status: existing.isTertidur ? existing.status : incoming.status,
           jamKehadiran: existing.jamKehadiran == '-'
@@ -405,6 +442,12 @@ class PresensiService {
                   incoming.lastCaptureUrl!.isNotEmpty)
               ? incoming.lastCaptureUrl
               : existing.lastCaptureUrl,
+          isSleepingNow: incoming.isSleepingNow,
+          currentSleepSeconds: incoming.isSleepingNow ? incoming.currentSleepSeconds : 0,
+          totalTidurMenitHariIni: mergedSleepMinutes,
+          previousStatus: incoming.previousStatus ?? existing.previousStatus,
+          hasCapturedThisSession:
+              incoming.hasCapturedThisSession || existing.hasCapturedThisSession,
           riwayat: mergedHistory,
           lastReportDate: _todayKey,
         );
@@ -563,7 +606,9 @@ class PresensiService {
           if (isValidSleep && student.status != 'Tertidur') {
             final now = DateTime.now();
             final timeStr = DateFormat('HH:mm:ss').format(now) + ' WIB';
-            final captureUrl = student.lastCaptureUrl ?? '';
+            final captureUrl = student.hasCapturedThisSession
+                ? (student.lastCaptureUrl ?? '')
+                : '';
 
             // Simpan 1 capture CCTV per sesi tidur ke riwayat
             final historyItem = AttendanceHistoryItem(

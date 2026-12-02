@@ -1,0 +1,8 @@
+path: D:/project web/EduSense/dataset
+train: dataset_yolo_tidur_balanced/images/train
+val: dataset_yolo_tidur/images/val
+test: dataset_yolo_tidur/images/test
+nc: 2
+names:
+  0: wajah
+  1: head_down

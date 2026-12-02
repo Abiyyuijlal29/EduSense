@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -288,22 +289,47 @@ class ApiService {
     return {'is_running': false, 'fps': 0.0};
   }
 
-  Future<Map<String, dynamic>> startCamera({int? cameraIndex}) async {
+  Future<Map<String, dynamic>> startCamera({
+    int? cameraIndex,
+    String? cameraSource,
+  }) async {
     try {
-      final query = cameraIndex != null
-          ? '?camera_index=$cameraIndex&force_restart=true'
-          : '?force_restart=true';
+      final params = <String>['force_restart=true'];
+      if (cameraSource != null && cameraSource.trim().isNotEmpty) {
+        params.add(
+          'camera_source=${Uri.encodeQueryComponent(cameraSource.trim())}',
+        );
+      } else if (cameraIndex != null) {
+        params.add('camera_index=$cameraIndex');
+      }
+      final query = '?${params.join('&')}';
       final res = await http
           .post(
             Uri.parse('$baseUrl/api/kamera/start$query'),
             headers: authHeaders,
           )
-          .timeout(const Duration(seconds: 6));
+          .timeout(const Duration(seconds: 18));
       if (res.statusCode == 200) {
         return jsonDecode(res.body) as Map<String, dynamic>;
       }
+      return {
+        'status': 'error',
+        'camera_connected': false,
+        'pesan': 'Server kamera merespons HTTP ${res.statusCode}',
+      };
+    } on TimeoutException {
+      return {
+        'status': 'error',
+        'camera_connected': false,
+        'pesan':
+            'Kamera terlalu lama merespons. Coba indeks lain atau kembali ke Webcam Laptop (Index 0).',
+      };
     } catch (_) {}
-    return {'status': 'error', 'camera_connected': false, 'pesan': 'Gagal menghubungi server kamera'};
+    return {
+      'status': 'error',
+      'camera_connected': false,
+      'pesan': 'Gagal menghubungi server kamera',
+    };
   }
 
   Future<bool> stopCamera() async {
@@ -371,6 +397,52 @@ class ApiService {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Mengunggah file dokumen bukti Sakit / Izin nyata (JPG, PNG, PDF maks 5 MB) ke backend FastAPI.
+  Future<Map<String, dynamic>> uploadPresensiEvidence({
+    required String nim,
+    required String status,
+    required List<int> fileBytes,
+    required String fileName,
+    String note = '',
+    String dosenName = 'Dosen Pengampu',
+  }) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/presensi/upload-bukti');
+      final request = http.MultipartRequest('POST', uri);
+      if (authToken != null && authToken!.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $authToken';
+      }
+      request.fields['nim'] = nim;
+      request.fields['status'] = status;
+      request.fields['note'] = note;
+      request.fields['dosen_name'] = dosenName;
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          fileBytes,
+          filename: fileName,
+        ),
+      );
+      final streamed = await request.send().timeout(const Duration(seconds: 20));
+      final bodyStr = await streamed.stream.bytesToString();
+      final decoded = jsonDecode(bodyStr) as Map<String, dynamic>;
+      if (streamed.statusCode == 200) {
+        return decoded;
+      }
+      return {
+        'status': 'error',
+        'pesan': decoded['detail']?.toString() ??
+            'Gagal mengunggah bukti (HTTP ${streamed.statusCode}).',
+      };
+    } catch (e) {
+      return {
+        'status': 'error',
+        'pesan':
+            'Gagal mengunggah file ke server backend ($baseUrl). Pastikan server FastAPI aktif.',
+      };
     }
   }
 

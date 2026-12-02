@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Rumus &amp; Perhitungan Matriks/Metrik Sistem Cerdas — EduSense AIoT</title>
+<style>
+  @page {
+    size: A4;
+    margin: 13mm 14mm 14mm 14mm;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    color: #0F172A;
+    background: #FFFFFF;
+    margin: 0;
+    padding: 0;
+    font-size: 9.6pt;
+    line-height: 1.48;
+  }
+
+  /* Cover Banner */
+  .hero {
+    background: linear-gradient(135deg, #0F172A 0%, #1E293B 65%, #0F4C5C 100%);
+    color: #FFFFFF;
+    padding: 18px 22px 16px 22px;
+    border-radius: 10px;
+    border-left: 6px solid #0D9488;
+    margin-bottom: 12px;
+  }
+  .hero-badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.18);
+    border: 1px solid #38BDF8;
+    color: #E0F2FE;
+    font-size: 7.8pt;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    padding: 2px 9px;
+    border-radius: 99px;
+    text-transform: uppercase;
+    margin-bottom: 7px;
+  }
+  .hero h1 {
+    margin: 0 0 5px 0;
+    font-size: 16.5pt;
+    line-height: 1.2;
+    letter-spacing: -0.2px;
+  }
+  .hero p {
+    margin: 0;
+    font-size: 9pt;
+    color: #CBD5E1;
+  }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .kpi-card {
+    background: #F8FAFC;
+    border: 1px solid #CBD5E1;
+    border-top: 3px solid #2563EB;
+    border-radius: 7px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+  .kpi-card.teal { border-top-color: #0D9488; }
+  .kpi-card.indigo { border-top-color: #4F46E5; }
+  .kpi-card.amber { border-top-color: #D97706; }
+  .kpi-val {
+    font-size: 13pt;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.15;
+  }
+  .kpi-lbl {
+    font-size: 7.8pt;
+    font-weight: 700;
+    color: #334155;
+    margin-top: 2px;
+  }
+  .kpi-sub {
+    font-size: 7.1pt;
+    color: #64748B;
+    margin-top: 2px;
+  }
+
+  /* Section Headings */
+  h2.sec-title {
+    font-size: 11.8pt;
+    font-weight: 800;
+    color: #0F172A;
+    background: #EFF6FF;
+    border-left: 5px solid #2563EB;
+    padding: 6px 11px;
+    border-radius: 0 6px 6px 0;
+    margin: 14px 0 8px 0;
+    break-after: avoid;
+  }
+  h2.sec-title.teal { background: #F0FDFA; border-left-color: #0D9488; }
+  h2.sec-title.indigo { background: #EEF2FF; border-left-color: #4F46E5; }
+  h2.sec-title.amber { background: #FFFBEB; border-left-color: #D97706; }
+
+  /* Formula Cards */
+  .card {
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 10px 13px;
+    margin-bottom: 9px;
+    background: #FFFFFF;
+    break-inside: avoid;
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid #E2E8F0;
+    padding-bottom: 4px;
+    margin-bottom: 7px;
+  }
+  .card-title {
+    font-size: 10pt;
+    font-weight: 800;
+    color: #1E3A8A;
+  }
+  .card-src {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 7.5pt;
+    color: #475569;
+    background: #F1F5F9;
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  /* Math Formula Display */
+  .eq-box {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-left: 3.5px solid #3B82F6;
+    border-radius: 5px;
+    padding: 7px 12px;
+    margin: 6px 0 8px 0;
+    font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+    font-size: 10.5pt;
+    color: #0F172A;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .eq-box.teal { border-left-color: #0D9488; }
+  .eq-box.indigo { border-left-color: #4F46E5; }
+  .eq-box.amber { border-left-color: #D97706; }
+
+  /* Inline Fraction */
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    font-size: 0.92em;
+    line-height: 1.15;
+  }
+  .frac .num {
+    border-bottom: 1.1px solid #0F172A;
+    padding: 0 4px 1px 4px;
+    text-align: center;
+  }
+  .frac .den {
+    padding: 1px 4px 0 4px;
+    text-align: center;
+  }
+
+  /* Pure CSS Matrix with Square Brackets */
+  .mat-wrap {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    position: relative;
+    padding: 2px 6px;
+    border-left: 1.6px solid #0F172A;
+    border-right: 1.6px solid #0F172A;
+    border-radius: 2px;
+  }
+  .mat-wrap::before, .mat-wrap::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1.6px;
+    background: transparent;
+  }
+  .mat-grid {
+    display: grid;
+    gap: 1px 10px;
+    text-align: right;
+    font-family: "Cambria Math", Consolas, monospace;
+    font-size: 9.2pt;
+    line-height: 1.25;
+  }
+  .mat-grid.c3 { grid-template-columns: repeat(3, auto); }
+  .mat-grid.c1 { grid-template-columns: auto; text-align: center; }
+
+  /* Example Box */
+  .ex-box {
+    background: #F0FDF4;
+    border: 1px solid #BBF7D0;
+    border-radius: 5px;
+    padding: 6px 10px;
+    margin-top: 5px;
+    font-size: 8.9pt;
+    color: #14532D;
+  }
+  .ex-box b.lbl {
+    color: #15803D;
+  }
+  .note-box {
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-radius: 5px;
+    padding: 6px 10px;
+    margin-top: 6px;
+    font-size: 8.7pt;
+    color: #78350F;
+  }
+
+  /* Code inline */
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 8.3pt;
+    background: #F1F5F9;
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: #0F172A;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 7px 0;
+    font-size: 8.4pt;
+    break-inside: avoid;
+  }
+  th {
+    background: #0F172A;
+    color: #FFFFFF;
+    font-weight: 700;
+    padding: 5px 7px;
+    text-align: left;
+    border: 1px solid #334155;
+  }
+  td {
+    padding: 5px 7px;
+    border: 1px solid #CBD5E1;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td {
+    background: #F8FAFC;
+  }
+  .num-c {
+    text-align: center;
+    font-family: Consolas, monospace;
+  }
+  .diag-cell {
+    background: #DBEAFE !important;
+    color: #1E3A8A;
+    font-weight: 800;
+    text-align: center;
+    font-family: Consolas, monospace;
+  }
+  .max-off {
+    background: #FEF3C7 !important;
+    color: #92400E;
+    font-weight: 700;
+    text-align: center;
+    font-family: Consolas, monospace;
+  }
+  .hi-green {
+    color: #047857;
+    font-weight: 800;
+  }
+
+  ul.tight {
+    margin: 4px 0 2px 0;
+    padding-left: 18px;
+  }
+  ul.tight li {
+    margin-bottom: 3px;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    break-inside: avoid;
+  }
+  .page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+  .footer-note {
+    margin-top: 10px;
+    padding-top: 7px;
+    border-top: 1px solid #CBD5E1;
+    font-size: 7.6pt;
+    color: #64748B;
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="hero">
+  <div class="hero-badge">Dokumentasi Matematis Khusus Sistem Cerdas (AI &amp; Computer Vision)</div>
+  <h1>Rumus, Operasi Matriks &amp; Perhitungan Metrik Evaluasi EduSense AIoT</h1>
+  <p>Formulasi Matematis Lengkap: Pengolahan Matriks Citra, Aljabar Vektor Biometrik MobileFaceNet (6&times;512), Deteksi &amp; Pelacakan YOLO26s, Fungsi Loss, serta Confusion Matrix &amp; Metrik Evaluasi Nyata.</p>
+</div>
+
+<!-- KPI SUMMARY -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-val">6 &times; 512</div>
+    <div class="kpi-lbl">Matriks Centroid (C)</div>
+    <div class="kpi-sub">6 Mahasiswa &times; 512 fitur L2</div>
+  </div>
+  <div class="kpi-card teal">
+    <div class="kpi-val">0,3246 &lt; 0,46</div>
+    <div class="kpi-lbl">Maks Off-Diagonal</div>
+    <div class="kpi-sub">Jauh di bawah ambang live</div>
+  </div>
+  <div class="kpi-card indigo">
+    <div class="kpi-val">96,84%</div>
+    <div class="kpi-lbl">Test mAP50 Global</div>
+    <div class="kpi-sub">wajah 97,80% | head_down 95,88%</div>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-val">83,33%</div>
+    <div class="kpi-lbl">Recall CCTV @0,40</div>
+    <div class="kpi-sub">TP=35, FP=5, FN=7 (P=87,5%)</div>
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- BAGIAN 1 -->
+<!-- ===================================================================== -->
+<h2 class="sec-title">1. Pengolahan Matriks Citra (Pra-Pemrosesan &amp; Filter Kualitas)</h2>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">1.1 Konversi Matriks Citra RGB ke Grayscale (ITU-R BT.601)</div>
+    <div class="card-src">face_recognizer_manual.py &amp; clean_wajah.py</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Mengubah tensor citra berwarna 3 kanal berukuran <i>H &times; W &times; 3</i> menjadi matriks intensitas 1 kanal <i>H &times; W</i> sebagai prasyarat deteksi Haar Cascade dan pengukuran ketajaman Laplacian.</p>
+  <div class="eq-box">
+    <span><i>Y</i> = 0,299 &middot; <i>R</i> + 0,587 &middot; <i>G</i> + 0,114 &middot; <i>B</i></span>
+  </div>
+  <div class="ex-box">
+    <b class="lbl">Contoh Hitung:</b> Untuk piksel wajah (<i>R</i>=180, <i>G</i>=140, <i>B</i>=110):
+    <i>Y</i> = 0,299(180) + 0,587(140) + 0,114(110) = 53,82 + 82,18 + 12,54 = <b>148,54 (&approx; 149)</b>.
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">1.2 Konvolusi Matriks Kernel Laplacian 3&times;3 &amp; Variance of Laplacian (Anti-Blur)</div>
+    <div class="card-src">clean_wajah.py (batas &gt; 100,0)</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Menghitung turunan spasial kedua pada citra grayscale menggunakan operasi konvolusi 2D dengan kernel Laplacian <b>L</b> (3&times;3), lalu mengambil variansinya untuk memisahkan foto tajam dari foto buram:</p>
+  <div class="eq-box">
+    <span><b>L</b> =</span>
+    <span class="mat-wrap"><span class="mat-grid c3"><span>0</span><span>1</span><span>0</span><span>1</span><span>&minus;4</span><span>1</span><span>0</span><span>1</span><span>0</span></span></span>
+    <span>,&nbsp;&nbsp; &Delta;<i>I</i>(<i>x</i>,<i>y</i>) = &sum;<sub><i>u</i>=&minus;1..1</sub> &sum;<sub><i>v</i>=&minus;1..1</sub> <i>L</i>(<i>u</i>,<i>v</i>) &middot; <i>I</i>(<i>x</i>+<i>u</i>, <i>y</i>+<i>v</i>)</span>
+    <span>,&nbsp;&nbsp; &sigma;<sup>2</sup><sub>Lap</sub> = <span class="frac"><span class="num">1</span><span class="den"><i>N</i></span></span> &sum;<sub><i>i</i>=1..<i>N</i></sub> (&Delta;<i>I<sub>i</sub></i> &minus; &mu;<sub>&Delta;<i>I</i></sub>)<sup>2</sup></span>
+  </div>
+  <div class="ex-box">
+    <b class="lbl">Contoh Hitung Konvolusi 3&times;3:</b> Misal blok piksel tepi mata
+    <i>I</i> = <span class="mat-wrap"><span class="mat-grid c3"><span>100</span><span>105</span><span>100</span><span>102</span><span>180</span><span>104</span><span>100</span><span>103</span><span>100</span></span></span>
+    &rarr; respons titik tengah &Delta;<i>I</i> = 1(105)+1(102)+(&minus;4)(180)+1(104)+1(103) = 414 &minus; 720 = <b>&minus;306</b>.<br>
+    <b class="lbl">Contoh Hitung Variansi:</b> Untuk 4 piksel respons tepi [&minus;18, 22, &minus;14, 10] (&mu; = 0):
+    &sigma;<sup>2</sup><sub>Lap</sub> = ((&minus;18)<sup>2</sup> + 22<sup>2</sup> + (&minus;14)<sup>2</sup> + 10<sup>2</sup>) / 4 = (324 + 484 + 196 + 100) / 4 = 1104 / 4 = <b>276,0 &gt; 100,0 (Foto Tajam / Lolos)</b>.
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">1.3 Standar Deviasi Matriks ROI Anti-Tembok (Filter Tekstur Live)</div>
+    <div class="card-src">face_recognizer_manual.py:141 (std &ge; 20,0)</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Pada mode <code>strict_live=True</code>, setiap kotak wajah kandidat dari Haar Cascade diuji standar deviasi intensitas pikselnya agar area dinding/bayangan polos tidak pernah dianggap sebagai wajah.</p>
+  <div class="eq-box">
+    <span>&sigma;<sub>ROI</sub> = &radic;<span style="font-size:1.05em;">(</span><span class="frac"><span class="num">1</span><span class="den"><i>N</i></span></span> &sum;<sub><i>i</i>=1..<i>N</i></sub> (<i>I<sub>i</sub></i> &minus; &mu;<sub>ROI</sub>)<sup>2</sup><span style="font-size:1.05em;">)</span> &ge; 20,0</span>
+  </div>
+  <div class="ex-box">
+    <b class="lbl">Contoh Hitung:</b> Area tembok polos [120, 122, 119, 121] (&mu; = 120,5):
+    &sigma;<sub>ROI</sub> = &radic;(((&minus;0,5)<sup>2</sup> + 1,5<sup>2</sup> + (&minus;1,5)<sup>2</sup> + 0,5<sup>2</sup>) / 4) = &radic;(5,0 / 4) = <b>1,12 &lt; 20,0 (Ditolak)</b>.
+    Wajah nyata memiliki kontras mata/alis/pipi sehingga umumnya &sigma;<sub>ROI</sub> &gt; 45,0 (Lolos).
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- BAGIAN 2 -->
+<!-- ===================================================================== -->
+<h2 class="sec-title teal">2. Aljabar Vektor &amp; Matriks Biometrik Wajah (MobileFaceNet ONNX)</h2>
+
+<div class="two-col">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">2.1 Normalisasi Tensor 1&times;3&times;112&times;112</div>
+      <div class="card-src">line 234&ndash;243</div>
+    </div>
+    <p style="margin:0 0 4px 0;">Crop ROI (+padding 15%) di-resize ke 112&times;112 RGB dan dinormalisasi ke rentang [&minus;1, +1]:</p>
+    <div class="eq-box teal">
+      <span><i>I</i><sub>norm</sub> = <span class="frac"><span class="num"><i>I</i> &minus; 127,5</span><span class="den">128,0</span></span> &isin; [&minus;1, 1]</span>
+    </div>
+    <div class="ex-box">
+      <b class="lbl">Contoh:</b> <i>I</i>=255 &rarr; <b>+0,9961</b>; <i>I</i>=0 &rarr; <b>&minus;0,9961</b>; <i>I</i>=127,5 &rarr; <b>0</b>.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">2.2 L2-Normalization Vektor 512-D</div>
+      <div class="card-src">line 250&ndash;255</div>
+    </div>
+    <p style="margin:0 0 4px 0;">Output MobileFaceNet <b>v</b> &isin; &Ropf;<sup>512</sup> dinormalisasi agar panjang vektornya tepat 1 (unit hypersphere):</p>
+    <div class="eq-box teal">
+      <span><b>v&#770;</b> = <span class="frac"><span class="num"><b>v</b></span><span class="den">||<b>v</b>||<sub>2</sub></span></span> = <span class="frac"><span class="num"><b>v</b></span><span class="den">&radic;(&sum;<sub><i>i</i>=1..512</sub> <i>v<sub>i</sub></i><sup>2</sup>)</span></span></span>
+    </div>
+    <div class="ex-box">
+      <b class="lbl">Contoh 3D:</b> <b>v</b>=[3, 4, 0] &rarr; ||<b>v</b>||<sub>2</sub>=&radic;(9+16)=5 &rarr; <b>v&#770;=[0,6; 0,8; 0,0]</b>.
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">2.3 Pembentukan Matriks Embedding &amp; Prototype Centroid Mahasiswa</div>
+    <div class="card-src">face_recognizer_manual.py:348&ndash;355</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Untuk mahasiswa ke-<i>k</i> dengan <i>N</i> foto (maks. 30 foto), dibentuk <b>matriks embedding</b> <b>E</b><sub><i>k</i></sub> &isin; &Ropf;<sup><i>N</i>&times;512</sup>. Rata-rata tiap kolom dihitung menjadi vektor prototipe lalu dinormalisasi L2 ulang:</p>
+  <div class="eq-box teal">
+    <span><b>c</b><sub><i>k</i></sub> = <span class="frac"><span class="num">1</span><span class="den"><i>N</i></span></span> &sum;<sub><i>j</i>=1..<i>N</i></sub> <b>v&#770;</b><sub><i>k,j</i></sub></span>
+    <span>,&nbsp;&nbsp;&nbsp; <b>c&#770;</b><sub><i>k</i></sub> = <span class="frac"><span class="num"><b>c</b><sub><i>k</i></sub></span><span class="den">||<b>c</b><sub><i>k</i></sub>||<sub>2</sub></span></span></span>
+  </div>
+  <div class="ex-box">
+    <b class="lbl">Contoh Hitung (2 foto):</b> <b>v&#770;</b><sub>1</sub> = [0,6; 0,8; 0] dan <b>v&#770;</b><sub>2</sub> = [0,8; 0,6; 0] &rarr; rata-rata <b>c</b><sub><i>k</i></sub> = [0,7; 0,7; 0] &rarr; ||<b>c</b><sub><i>k</i></sub>||<sub>2</sub> = &radic;(0,49+0,49) = 0,98995 &rarr; <b>c&#770;</b><sub><i>k</i></sub> = <b>[0,7071; 0,7071; 0]</b>.
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">2.4 Perkalian Matriks Database Centroid (6&times;512), Cosine Similarity &amp; Euclidean Distance</div>
+    <div class="card-src">face_recognizer_manual.py:389&ndash;399</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Ke-6 centroid mahasiswa disusun menjadi <b>matriks database</b> <b>C</b> &isin; &Ropf;<sup>6&times;512</sup>. Saat wajah baru <b>x&#770;</b> &isin; &Ropf;<sup>512&times;1</sup> dideteksi, skor kemiripan seluruh mahasiswa adalah hasil perkalian matriks <b>s = C &middot; x&#770;</b>:</p>
+  <div class="eq-box teal">
+    <span><b>s</b> = <b>C</b><sub>(6&times;512)</sub> &middot; <b>x&#770;</b><sub>(512&times;1)</sub> =</span>
+    <span class="mat-wrap"><span class="mat-grid c1"><span><b>c&#770;</b><sub>1</sub><sup>T</sup><b>x&#770;</b></span><span>&vellip;</span><span><b>c&#770;</b><sub>6</sub><sup>T</sup><b>x&#770;</b></span></span></span>
+    <span>&isin; &Ropf;<sup>6&times;1</sup></span>
+    <span>&nbsp;|&nbsp; Sim(<b>x&#770;</b>,<b>c&#770;</b><sub><i>k</i></sub>) = &sum;<sub><i>i</i>=1..512</sub> <i>x&#770;<sub>i</sub> c&#770;<sub>k,i</sub></i></span>
+    <span>,&nbsp;&nbsp; <i>d<sub>E</sub></i> = &radic;(2(1 &minus; Sim))</span>
+  </div>
+  <div class="ex-box">
+    <b class="lbl">Contoh Hitung:</b> <b>x&#770;</b> = [0,6; 0,8; 0] vs <b>c&#770;</b><sub><i>k</i></sub> = [0,7071; 0,7071; 0]:
+    Sim = (0,6)(0,7071) + (0,8)(0,7071) = 0,4243 + 0,5657 = <b>0,9900 &ge; 0,46 (Dikenal)</b>;
+    <i>d<sub>E</sub></i> = &radic;(2 &times; (1 &minus; 0,9900)) = &radic;0,02 = <b>0,1414</b>.<br>
+    <b class="lbl">Aturan Keputusan:</b> Live presensi (<code>api_server.py:915</code>) wajib <b>max(s) &ge; 0,46</b> dan cocok <b>&ge; 2 kali berturut-turut</b>; scan/uji offline memakai <b>&ge; 0,40</b>.
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">2.5 Matriks Kemiripan Nyata 6&times;6 Antar Centroid (G = C &middot; C<sup>T</sup>)</div>
+    <div class="card-src">backend/models/face_database_centroids.npz</div>
+  </div>
+  <p style="margin:0 0 5px 0;">Hasil perkalian matriks nyata <b>G = C &middot; C<sup>T</sup></b> dari 6 mahasiswa terdaftar di EduSense (diagonal = identitas sendiri <code>1,0000</code>; off-diagonal = kemiripan antar-mahasiswa berbeda):</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:22%;">Mahasiswa (NIM)</th>
+        <th class="num-c">Aditya</th>
+        <th class="num-c">Adelia</th>
+        <th class="num-c">Abiyyu</th>
+        <th class="num-c">Rahamadhani</th>
+        <th class="num-c">Akbar</th>
+        <th class="num-c">Zaidan</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>Aditya</b> (E41240068)</td>
+        <td class="diag-cell">1,0000</td><td class="num-c">0,0952</td><td class="num-c">0,1275</td><td class="num-c">&minus;0,0376</td><td class="num-c">&minus;0,0077</td><td class="num-c">&minus;0,0102</td>
+      </tr>
+      <tr>
+        <td><b>Adelia</b> (E41241859)</td>
+        <td class="num-c">0,0952</td><td class="diag-cell">1,0000</td><td class="num-c">0,0634</td><td class="num-c">0,0618</td><td class="num-c">0,2201</td><td class="num-c">0,1601</td>
+      </tr>
+      <tr>
+        <td><b>Abiyyu</b> (E41241919)</td>
+        <td class="num-c">0,1275</td><td class="num-c">0,0634</td><td class="diag-cell">1,0000</td><td class="num-c">0,2484</td><td class="max-off">0,3246</td><td class="num-c">0,0721</td>
+      </tr>
+      <tr>
+        <td><b>Rahamadhani</b> (E41242025)</td>
+        <td class="num-c">&minus;0,0376</td><td class="num-c">0,0618</td><td class="num-c">0,2484</td><td class="diag-cell">1,0000</td><td class="num-c">0,2982</td><td class="num-c">0,1037</td>
+      </tr>
+      <tr>
+        <td><b>Akbar</b> (E41242065)</td>
+        <td class="num-c">&minus;0,0077</td><td class="num-c">0,2201</td><td class="max-off">0,3246</td><td class="num-c">0,2982</td><td class="diag-cell">1,0000</td><td class="num-c">0,0844</td>
+      </tr>
+      <tr>
+        <td><b>Zaidan</b> (E421241234)</td>
+        <td class="num-c">&minus;0,0102</td><td class="num-c">0,1601</td><td class="num-c">0,0721</td><td class="num-c">0,1037</td><td class="num-c">0,0844</td><td class="diag-cell">1,0000</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="note-box">
+    <b>Bukti Pemisahan Biometrik:</b> Nilai kemiripan tertinggi antar dua mahasiswa berbeda adalah <b>0,3246</b> (Abiyyu vs Akbar), masih terpaut <b>0,1354</b> di bawah ambang presensi live <b>0,46</b>. Secara geometris, keenam vektor centroid terpisah tegas di ruang 512 dimensi sehingga bebas tertukar.
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- BAGIAN 3 -->
+<!-- ===================================================================== -->
+<h2 class="sec-title indigo">3. Rumus Deteksi Perilaku YOLO26s, Anti-Tumpuk &amp; Pelacakan</h2>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">3.1 Intersection over Union (IoU) &amp; Aturan Anti-Tumpuk Kotak</div>
+    <div class="card-src">api_server.py:595&ndash;626</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Mengukur derajat tumpang tindih dua kotak deteksi <i>A</i> dan <i>B</i> untuk menyaring kotak duplikat maupun konflik kelas:</p>
+  <div class="eq-box indigo">
+    <span>IoU(<i>A</i>, <i>B</i>) = <span class="frac"><span class="num">Area(<i>A</i> &cap; <i>B</i>)</span><span class="den">Area(<i>A</i>) + Area(<i>B</i>) &minus; Area(<i>A</i> &cap; <i>B</i>)</span></span></span>
+  </div>
+  <div class="ex-box">
+    <b class="lbl">Contoh Hitung:</b> <i>A</i>=(100,100,200,200) (luas 10.000) &amp; <i>B</i>=(120,120,220,220) (luas 10.000).
+    Irisan 80&times;80 = 6.400 &rarr; IoU = 6.400 / (10.000 + 10.000 &minus; 6.400) = 6.400 / 13.600 = <b>0,4706</b> (&ge; 0,45 NMS &rarr; kotak ber-confidence lebih kecil dibuang).
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:27%;">Tahap Penyaringan</th>
+        <th style="width:20%;">Syarat Ambang</th>
+        <th>Keputusan Sistem</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>Dual-Cascade Haar</b></td>
+        <td class="num-c">IoU &ge; 0,30</td>
+        <td>Kotak wajah <code>alt2</code> wajib dikonfirmasi oleh cascade <code>default</code> pada area yang beririsan.</td>
+      </tr>
+      <tr>
+        <td><b>Same-Class NMS</b></td>
+        <td class="num-c">IoU &ge; 0,45</td>
+        <td>Menghapus kotak kembar kelas yang sama pada satu orang; hanya confidence tertinggi yang dipertahankan.</td>
+      </tr>
+      <tr>
+        <td><b>Cross-Class Suppression</b></td>
+        <td class="num-c">IoU &ge; 0,25 / center-in</td>
+        <td>Jika <code>wajah</code> &amp; <code>head_down</code> menumpuk pada 1 orang: <code>wajah</code> menang hanya jika <i>c<sub>w</sub></i> &ge; 0,45 dan <i>c<sub>w</sub></i> &ge; <i>c<sub>h</sub></i> &minus; 0,08; selain itu <code>head_down</code> menang.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">3.2 Jarak Euclidean Centroid Tracker &amp; Filter Temporal Tidur</div>
+    <div class="card-src">api_server.py:898&ndash;903, 1198</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Menghubungkan deteksi <code>head_down</code> antar-frame pada mahasiswa yang sama menggunakan jarak titik pusat (<i>cx</i>, <i>cy</i>):</p>
+  <div class="eq-box indigo">
+    <span><i>d</i> = &radic;((<i>cx</i><sub>1</sub> &minus; <i>cx</i><sub>2</sub>)<sup>2</sup> + (<i>cy</i><sub>1</sub> &minus; <i>cy</i><sub>2</sub>)<sup>2</sup>) &le; max(110,&nbsp; 0,9 &times; (<i>x</i><sub>2</sub> &minus; <i>x</i><sub>1</sub>))</span>
+  </div>
+  <div class="ex-box">
+    <b class="lbl">Contoh Hitung:</b> Pusat kepala bergeser dari (300, 200) ke (312, 205) &rarr;
+    <i>d</i> = &radic;((312&minus;300)<sup>2</sup> + (205&minus;200)<sup>2</sup>) = &radic;(144 + 25) = &radic;169 = <b>13 px &le; 110 px</b> (dianggap individu yang sama, <code>hits += 1</code>).
+  </div>
+  <ul class="tight">
+    <li><b>Smoothing Anti-Kedip:</b> <code>hits &ge; 3</code> frame berturut-turut &rarr; kotak oranye <b>Mencurigakan</b>.</li>
+    <li><b>Peringatan Live:</b> durasi <code>&ge; 3,0 detik</code> &rarr; kotak merah <b>Tertidur</b> + alert banner.</li>
+    <li><b>Validasi Laporan Presensi:</b> durasi <code>&ge; 600 detik</code> (10 menit) &rarr; status <b>Valid Tertidur</b> + bukti foto.</li>
+    <li><b>Reset Track:</b> jika <code>head_down</code> tidak terdeteksi selama <code>&ge; 2,5 detik</code>, penghitung di-reset.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">3.3 Fungsi Loss Pelatihan Fine-Tuning YOLO26s (12 Epoch, RTX 4050)</div>
+    <div class="card-src">training/finetune_yolo26_balanced.py</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Selama pelatihan dengan optimizer <code>AdamW</code> (<code>lr0=0,0002</code>, <code>cos_lr=True</code>, <code>cls=0,8</code>), bobot diperbarui dengan meminimalkan total fungsi loss gabungan:</p>
+  <div class="eq-box indigo">
+    <span>&Lscr;<sub>total</sub> = &lambda;<sub>box</sub> &Lscr;<sub>CIoU</sub> + &lambda;<sub>cls</sub> &Lscr;<sub>BCE</sub> + &lambda;<sub>L1</sub> &Lscr;<sub>L1</sub></span>
+  </div>
+  <ul class="tight">
+    <li><b>Box Loss (&Lscr;<sub>CIoU</sub>):</b> <code>1 &minus; IoU + &rho;&sup2;(b, b<sup>gt</sup>)/c&sup2; + &alpha;v</code> &mdash; mengoptimalkan tumpang tindih, jarak titik tengah, dan rasio aspek kotak. Turun <b>0,9124 &rarr; 0,7368 (&minus;19,2%)</b>.</li>
+    <li><b>Classification Loss (&Lscr;<sub>BCE</sub>):</b> <code>&minus;[y log(p&#770;) + (1&minus;y) log(1&minus;p&#770;)]</code> &mdash; memisahkan kelas <code>wajah</code> vs <code>head_down</code> dengan bobot <code>cls=0,8</code>. Turun <b>0,6770 &rarr; 0,4777 (&minus;29,4%)</b>.</li>
+    <li><b>L1 Regression Loss (&Lscr;<sub>L1</sub>):</b> menstabilkan regresi koordinat pada head <i>end-to-end one-to-one</i> YOLO26s.</li>
+  </ul>
+</div>
+
+<!-- ===================================================================== -->
+<!-- BAGIAN 4 -->
+<!-- ===================================================================== -->
+<h2 class="sec-title amber">4. Confusion Matrix &amp; Perhitungan Metrik Evaluasi Nyata</h2>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">4.1 Rumus Metrik Evaluasi Deteksi Objek</div>
+    <div class="card-src">training/finetune_yolo26_balanced.py:52&ndash;91</div>
+  </div>
+  <p style="margin:0 0 4px 0;">Berdasarkan tabel <b>Confusion Matrix</b> (<i>TP</i> = prediksi benar pada IoU &ge; 0,50; <i>FP</i> = alarm palsu; <i>FN</i> = objek nyata terlewat):</p>
+  <div class="eq-box amber">
+    <span><i>P</i> = <span class="frac"><span class="num"><i>TP</i></span><span class="den"><i>TP</i> + <i>FP</i></span></span></span>
+    <span>,&nbsp;&nbsp; <i>R</i> = <span class="frac"><span class="num"><i>TP</i></span><span class="den"><i>TP</i> + <i>FN</i></span></span></span>
+    <span>,&nbsp;&nbsp; <i>F</i><sub>1</sub> = <span class="frac"><span class="num">2 &middot; <i>P</i> &middot; <i>R</i></span><span class="den"><i>P</i> + <i>R</i></span></span></span>
+    <span>,&nbsp;&nbsp; AP<sub><i>k</i></sub> = &int;<sub>0</sub><sup>1</sup> <i>P<sub>k</sub></i>(<i>R</i>) d<i>R</i></span>
+    <span>,&nbsp;&nbsp; mAP = <span class="frac"><span class="num">1</span><span class="den"><i>K</i></span></span> &sum;<sub><i>k</i>=1..<i>K</i></sub> AP<sub><i>k</i></sub></span>
+  </div>
+  <p style="margin:3px 0 0 0; font-size:8.6pt; color:#475569;">Keterangan: <i>K</i> = 2 kelas (<code>wajah</code> &amp; <code>head_down</code>); <b>mAP50</b> dihitung pada IoU = 0,50; <b>mAP50-95</b> adalah rata-rata mAP pada 10 ambang IoU {0,50; 0,55; &hellip;; 0,95}.</p>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">4.2 Perhitungan Langkah-demi-Langkah dari Data Pengujian Nyata (Model Akhir @0,40)</div>
+    <div class="card-src">training/runs/yolo26s_balanced_ft/evaluation_comparison.json</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:27%;">Split &amp; Kelas (@conf 0,40)</th>
+        <th class="num-c">GT</th>
+        <th class="num-c">TP</th>
+        <th class="num-c">FP</th>
+        <th class="num-c">FN</th>
+        <th class="num-c">Precision (P)</th>
+        <th class="num-c">Recall (R)</th>
+        <th class="num-c">F1-Score</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>test (281 img) &mdash; head_down</b></td>
+        <td class="num-c">123</td><td class="num-c">110</td><td class="num-c">7</td><td class="num-c">13</td>
+        <td class="num-c hi-green">94,02%</td><td class="num-c hi-green">89,43%</td><td class="num-c hi-green">91,67%</td>
+      </tr>
+      <tr>
+        <td><b>test (281 img) &mdash; wajah</b></td>
+        <td class="num-c">438</td><td class="num-c">420</td><td class="num-c">19</td><td class="num-c">18</td>
+        <td class="num-c hi-green">95,67%</td><td class="num-c hi-green">95,89%</td><td class="num-c hi-green">95,78%</td>
+      </tr>
+      <tr>
+        <td><b>test CCTV 0826+ &mdash; head_down</b></td>
+        <td class="num-c">42</td><td class="num-c">35</td><td class="num-c">5</td><td class="num-c">7</td>
+        <td class="num-c hi-green">87,50%</td><td class="num-c hi-green">83,33%</td><td class="num-c hi-green">85,37%</td>
+      </tr>
+      <tr>
+        <td><b>val CCTV 0826+ &mdash; head_down</b></td>
+        <td class="num-c">34</td><td class="num-c">25</td><td class="num-c">0</td><td class="num-c">9</td>
+        <td class="num-c hi-green">100,00%</td><td class="num-c hi-green">73,53%</td><td class="num-c hi-green">84,75%</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="ex-box" style="margin-top:7px;">
+    <b class="lbl">1) Kelas <code>head_down</code> (test 281 foto, 123 objek nyata: TP=110, FP=7, FN=13):</b><br>
+    &bull; <i>P</i> = 110 / (110 + 7) = 110 / 117 = <b>0,94017 (94,02%)</b><br>
+    &bull; <i>R</i> = 110 / (110 + 13) = 110 / 123 = <b>0,89431 (89,43%)</b><br>
+    &bull; <i>F</i><sub>1</sub> = 2 &times; (0,94017 &times; 0,89431) / (0,94017 + 0,89431) = 1,68161 / 1,83448 = <b>0,91667 (91,67%)</b><br><br>
+    <b class="lbl">2) Kelas <code>wajah</code> (test 281 foto, 438 objek nyata: TP=420, FP=19, FN=18):</b><br>
+    &bull; <i>P</i> = 420 / (420 + 19) = 420 / 439 = <b>0,95672 (95,67%)</b> &nbsp;|&nbsp;
+    <i>R</i> = 420 / (420 + 18) = 420 / 438 = <b>0,95890 (95,89%)</b> &nbsp;|&nbsp;
+    <i>F</i><sub>1</sub> = <b>0,95781 (95,78%)</b><br><br>
+    <b class="lbl">3) Subset CCTV Kelas (<code>test CCTV 0826+ head_down @0,40</code>: TP=35, FP=5, FN=7):</b><br>
+    &bull; <i>P</i> = 35 / 40 = <b>87,50%</b> &nbsp;|&nbsp; <i>R</i> = 35 / 42 = <b>83,33%</b> (naik dari 71,43% pada model lama @0,50) &nbsp;|&nbsp; <i>F</i><sub>1</sub> = <b>85,37%</b><br><br>
+    <b class="lbl">4) Perhitungan mAP Gabungan Test Set (<i>K</i> = 2 kelas, 281 foto):</b><br>
+    &bull; <b>mAP50</b> = (AP50<sub>wajah</sub> + AP50<sub>head_down</sub>) / 2 = (0,97798 + 0,95881) / 2 = <b>0,96839 (96,84%)</b><br>
+    &bull; <b>mAP50-95</b> = (AP<sub>wajah</sub> + AP<sub>head_down</sub>) / 2 = (0,65759 + 0,68974) / 2 = <b>0,67366 (67,37%)</b>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">4.3 Ringkasan Cepat Rumus Sistem Cerdas (Contekan Presentasi &amp; Sidang)</div>
+    <div class="card-src">Referensi Cepat</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:23%;">Rumus / Operasi</th>
+        <th style="width:22%;">File Implementasi</th>
+        <th style="width:17%;">Ambang Aktif</th>
+        <th>Fungsi Utama di Sistem Cerdas</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>Grayscale &amp; Laplacian 3&times;3</b></td>
+        <td><code>clean_wajah.py</code></td>
+        <td class="num-c">&sigma;&sup2;<sub>Lap</sub> &gt; 100</td>
+        <td>Menyingkirkan foto buram sebelum masuk database centroid wajah.</td>
+      </tr>
+      <tr>
+        <td><b>Std ROI &amp; Dual-Cascade IoU</b></td>
+        <td><code>face_recognizer_manual.py</code></td>
+        <td class="num-c">&sigma; &ge; 20 | IoU &ge; 0,30</td>
+        <td>Menolak tembok/kursi polos agar kamera live bebas alarm wajah palsu.</td>
+      </tr>
+      <tr>
+        <td><b>L2-Norm, Centroid &amp; C&middot;x&#770;</b></td>
+        <td><code>face_recognizer_manual.py</code></td>
+        <td class="num-c">Sim &ge; 0,46 (2 hits)</td>
+        <td>Pencocokan biometrik 512-D terhadap 6 mahasiswa tanpa retrain model.</td>
+      </tr>
+      <tr>
+        <td><b>IoU NMS &amp; Cross-Class</b></td>
+        <td><code>api_server.py</code></td>
+        <td class="num-c">0,45 / 0,25</td>
+        <td>Menghapus kotak kembar dan mencegah kotak wajah &amp; tidur bertumpuk.</td>
+      </tr>
+      <tr>
+        <td><b>Centroid Tracker + Temporal</b></td>
+        <td><code>api_server.py</code></td>
+        <td class="num-c">hits &ge; 3 | 3s / 600s</td>
+        <td>Menyaring tundukan sesaat; membedakan Mencurigakan, Tertidur, &amp; Valid.</td>
+      </tr>
+      <tr>
+        <td><b>CIoU + BCE + L1 &amp; P/R/F1/mAP</b></td>
+        <td><code>finetune_yolo26_balanced.py</code></td>
+        <td class="num-c">conf = 0,40</td>
+        <td>Mengukur akurasi deteksi &amp; lokalisasi model akhir (Test mAP50 = 96,84%).</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="footer-note">
+  <span>EduSense AIoT &mdash; Dokumen Khusus Rumus &amp; Perhitungan Matriks/Metrik Sistem Cerdas</span>
+  <span>Sumber terverifikasi langsung dari codebase &amp; evaluation_comparison.json</span>
+</div>
+
+</body>
+</html>

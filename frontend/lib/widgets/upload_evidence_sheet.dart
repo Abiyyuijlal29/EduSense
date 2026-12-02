@@ -1,6 +1,8 @@
-import 'dart:math';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../models/mahasiswa.dart';
+import '../services/api_service.dart';
 import '../services/presensi_service.dart';
 
 class UploadEvidenceSheet extends StatefulWidget {
@@ -43,7 +45,7 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
   String? _selectedFileName;
   String? _selectedFileType; // 'JPG', 'PNG', 'PDF'
   double? _fileSizeMb;
-  String? _previewUrl;
+  Uint8List? _selectedFileBytes;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -53,42 +55,72 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
     super.dispose();
   }
 
-  void _pickFromSource(String source) {
+  Future<void> _pickFromSource(String source) async {
     setState(() {
       _errorMessage = null;
     });
 
-    // Simulasi pemilihan file responsif dan aman multiplatform
-    final random = Random();
-    if (source == 'camera') {
-      _selectedFileName = 'foto_surat_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      _selectedFileType = 'JPG';
-      _fileSizeMb = (1.2 + random.nextDouble() * 1.5); // ~1.5 - 2.7 MB
-      _previewUrl = 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=600&q=80';
-    } else if (source == 'gallery') {
-      _selectedFileName = 'scan_dokumen_${widget.student.nim}.png';
-      _selectedFileType = 'PNG';
-      _fileSizeMb = (0.8 + random.nextDouble() * 2.1); // ~1 - 3 MB
-      _previewUrl = 'https://images.unsplash.com/photo-1586281380349-632531db7ed4?auto=format&fit=crop&w=600&q=80';
-    } else if (source == 'pdf') {
-      _selectedFileName = 'surat_${widget.targetStatus.toLowerCase()}_${widget.student.nim}.pdf';
-      _selectedFileType = 'PDF';
-      _fileSizeMb = (1.1 + random.nextDouble() * 1.8); // ~1.5 MB
-      _previewUrl = null;
-    }
+    try {
+      final allowedExtensions = source == 'pdf'
+          ? <String>['pdf']
+          : <String>['jpg', 'jpeg', 'png'];
 
-    // Validasi Ukuran Maksimal 5 MB
-    if (_fileSizeMb != null && _fileSizeMb! > 5.0) {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: allowedExtensions,
+        withData: true,
+        dialogTitle: source == 'pdf'
+            ? 'Pilih File PDF Bukti ${widget.targetStatus}'
+            : 'Pilih Foto Bukti ${widget.targetStatus} (JPG/PNG)',
+      );
+
+      if (result == null || result.files.isEmpty) {
+        return; // Pengguna membatalkan pemilihan file
+      }
+
+      final picked = result.files.first;
+      final bytes = picked.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        setState(() {
+          _errorMessage = 'Gagal membaca isi file yang dipilih. Coba pilih ulang file.';
+        });
+        return;
+      }
+
+      final sizeMb = bytes.length / (1024 * 1024);
+      final ext = (picked.extension ?? '').toUpperCase();
+      final displayType = ext == 'JPEG' ? 'JPG' : (ext.isNotEmpty ? ext : 'FILE');
+
+      if (sizeMb > 5.0) {
+        setState(() {
+          _selectedFileName = picked.name;
+          _selectedFileType = displayType;
+          _fileSizeMb = sizeMb;
+          _selectedFileBytes = null;
+          _errorMessage =
+              'Ukuran file (${sizeMb.toStringAsFixed(2)} MB) melebihi batas maksimal 5 MB.';
+        });
+        return;
+      }
+
       setState(() {
-        _errorMessage = 'Ukuran file (${_fileSizeMb!.toStringAsFixed(1)} MB) melebihi batas maksimal 5 MB.';
+        _selectedFileName = picked.name;
+        _selectedFileType = displayType;
+        _fileSizeMb = sizeMb;
+        _selectedFileBytes = bytes;
+        _errorMessage = null;
       });
-    } else {
-      setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Gagal membuka pemilih file: $e';
+      });
     }
   }
 
   bool get _canSubmit {
     return _selectedFileName != null &&
+        _selectedFileBytes != null &&
         _fileSizeMb != null &&
         _fileSizeMb! <= 5.0 &&
         !_isLoading;
@@ -103,17 +135,39 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
     });
 
     try {
-      final evidenceUrl = _previewUrl ??
-          'https://placehold.co/600x800/1e3a8a/ffffff.png?text=Surat+${widget.targetStatus}+${widget.student.nim}.pdf';
+      final noteText = _noteController.text.trim().isNotEmpty
+          ? _noteController.text.trim()
+          : 'Surat ${widget.targetStatus} resmi terverifikasi dosen ($_selectedFileName)';
 
+      // 1. Unggah file fisik asli ke Backend FastAPI (backend/uploads/bukti_presensi/YYYY-MM-DD/)
+      final uploadRes = await ApiService().uploadPresensiEvidence(
+        nim: widget.student.nim,
+        status: widget.targetStatus,
+        fileBytes: _selectedFileBytes!,
+        fileName: _selectedFileName!,
+        note: noteText,
+        dosenName: widget.dosenIdentifier,
+      );
+
+      if (uploadRes['status'] != 'success') {
+        if (!mounted) return;
+        setState(() {
+          _errorMessage =
+              (uploadRes['pesan'] ?? 'Gagal mengunggah file bukti ke server.').toString();
+        });
+        return;
+      }
+
+      final evidenceUrl = (uploadRes['evidence_url'] ?? '').toString();
+      final evidenceType = (uploadRes['evidence_type'] ?? 'document').toString();
+
+      // 2. Sinkronkan status & URL bukti nyata ke Firebase RTDB + cache Flutter
       final success = await PresensiService().overrideStatusWithEvidence(
         studentId: widget.student.nim,
         status: widget.targetStatus,
         evidenceUrl: evidenceUrl,
-        evidenceType: 'document',
-        note: _noteController.text.trim().isNotEmpty
-            ? _noteController.text.trim()
-            : 'Surat ${widget.targetStatus} resmi terverifikasi dosen',
+        evidenceType: evidenceType,
+        note: noteText,
         dosenNameOrNip: widget.dosenIdentifier,
       );
 
@@ -124,7 +178,7 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Status ${widget.student.nama} berhasil diubah ke ${widget.targetStatus}.',
+              'Bukti $_selectedFileName berhasil diunggah & status ${widget.student.nama} diubah ke ${widget.targetStatus}.',
             ),
             backgroundColor: const Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
@@ -132,7 +186,7 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
         );
       } else {
         setState(() {
-          _errorMessage = 'Gagal menyimpan status ke server/Firebase.';
+          _errorMessage = 'File terunggah, tetapi gagal menyimpan status ke Firebase.';
         });
       }
     } catch (e) {
@@ -321,24 +375,35 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: _selectedFileType == 'PDF'
-                            ? const Color(0xFFFEE2E2)
-                            : const Color(0xFFE0E7FF),
+                    if (_selectedFileType != 'PDF' && _selectedFileBytes != null)
+                      ClipRRect(
                         borderRadius: BorderRadius.circular(8),
+                        child: Image.memory(
+                          _selectedFileBytes!,
+                          width: 44,
+                          height: 44,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: _selectedFileType == 'PDF'
+                              ? const Color(0xFFFEE2E2)
+                              : const Color(0xFFE0E7FF),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          _selectedFileType == 'PDF'
+                              ? Icons.picture_as_pdf_rounded
+                              : Icons.image_rounded,
+                          color: _selectedFileType == 'PDF'
+                              ? const Color(0xFFDC2626)
+                              : const Color(0xFF1E3A8A),
+                          size: 22,
+                        ),
                       ),
-                      child: Icon(
-                        _selectedFileType == 'PDF'
-                            ? Icons.picture_as_pdf_rounded
-                            : Icons.image_rounded,
-                        color: _selectedFileType == 'PDF'
-                            ? const Color(0xFFDC2626)
-                            : const Color(0xFF1E3A8A),
-                        size: 22,
-                      ),
-                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -355,7 +420,7 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            'Format: $_selectedFileType • Ukuran: ${_fileSizeMb!.toStringAsFixed(1)} MB',
+                            'Format: $_selectedFileType • Ukuran: ${_fileSizeMb! < 0.1 ? '${(_fileSizeMb! * 1024).toStringAsFixed(0)} KB' : '${_fileSizeMb!.toStringAsFixed(2)} MB'}',
                             style: TextStyle(
                               fontSize: 11,
                               color: _fileSizeMb! > 5.0
@@ -373,7 +438,7 @@ class _UploadEvidenceSheetState extends State<UploadEvidenceSheet> {
                           _selectedFileName = null;
                           _selectedFileType = null;
                           _fileSizeMb = null;
-                          _previewUrl = null;
+                          _selectedFileBytes = null;
                         });
                       },
                     ),

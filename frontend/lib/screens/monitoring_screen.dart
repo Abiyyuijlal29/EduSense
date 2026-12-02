@@ -38,6 +38,8 @@ class MonitoringScreen extends StatefulWidget {
 class _MonitoringScreenState extends State<MonitoringScreen> {
   bool _isServerOnline = false;
   bool _isLoading = true;
+  bool _isSwitchingCamera = false;
+  int _feedReconnectEpoch = 0;
   IoTState? _iotState;
   List<MahasiswaPresensi> _presensiList = [];
   Timer? _timer;
@@ -58,11 +60,13 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
   @override
   void initState() {
     super.initState();
+    PresensiService().init();
+    _presensiList = PresensiService().currentStudents;
     _refreshData();
     // Auto-refresh setiap 5 detik
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshData());
 
-    // [FIREBASE] real-time: perubahan di Firebase langsung muncul tanpa menunggu timer
+    // [FIREBASE & PRESENSI SERVICE] real-time: satu sumber data yang sama dengan tab Presensi
     try {
       _monitoringSub = FirebaseService().watchLatest('monitoring').listen((
         data,
@@ -77,8 +81,8 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
           _isLoading = false;
         });
       }, onError: (Object e) {});
-      _presensiSub = FirebaseService().watchPresensi().listen((data) {
-        if (!mounted || data.isEmpty) return;
+      _presensiSub = PresensiService().studentsStream.listen((data) {
+        if (!mounted) return;
         setState(() {
           _presensiList = data;
           _isLoading = false;
@@ -99,7 +103,6 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
   Future<void> _refreshData() async {
     final online = await ApiService().checkServerHealth();
     final iot = await ApiService().getIoTStatus();
-    final presensi = await ApiService().getPresensi();
     Map<String, dynamic>? camStatus;
     if (online) {
       camStatus = await ApiService().getCameraStatus();
@@ -115,6 +118,10 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
         }
       }
     }
+    final syncedPresensi = PresensiService().currentStudents;
+    final presensi = syncedPresensi.isNotEmpty
+        ? syncedPresensi
+        : await ApiService().getPresensi();
 
     if (mounted) {
       setState(() {
@@ -125,6 +132,89 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _switchCamera({int? cameraIndex, String? cameraSource}) async {
+    if (_isSwitchingCamera) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isSwitchingCamera = true);
+    Map<String, dynamic> res = const {};
+    try {
+      res = await ApiService().startCamera(
+        cameraIndex: cameraIndex,
+        cameraSource: cameraSource,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSwitchingCamera = false;
+          _feedReconnectEpoch++;
+        });
+      }
+    }
+    if (!mounted) return;
+    final bool connected = res['camera_connected'] == true;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text((res['pesan'] ?? 'Mengalihkan kamera...').toString()),
+        backgroundColor:
+            connected ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+        behavior: SnackBarBehavior.floating,
+        action: (!connected && cameraIndex != 0)
+            ? SnackBarAction(
+                label: 'Ke Internal (0)',
+                textColor: Colors.white,
+                onPressed: () => _switchCamera(cameraIndex: 0),
+              )
+            : null,
+      ),
+    );
+    await _refreshData();
+  }
+
+  void _showIpCameraDialog() {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hubungkan IP Cam / DroidCam'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Masukkan URL stream kamera eksternal (HTTP / RTSP):',
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'http://192.168.1.10:4747/video',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final url = controller.text.trim();
+              Navigator.pop(ctx);
+              if (url.isNotEmpty) {
+                _switchCamera(cameraSource: url);
+              }
+            },
+            child: const Text('Hubungkan'),
+          ),
+        ],
+      ),
+    );
   }
 
   // [FIREBASE] daftar deteksi dari monitoring/<sesi>/detail_deteksi
@@ -177,7 +267,7 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Prioritaskan data live langsung dari kamera AI backend, fallback ke Firebase
+    // Fokus & Tidur mengikuti deteksi kamera live; Hadir mengikuti rekap presensi hari ini
     final bool camConnected = _cameraStatus?['camera_connected'] == true;
     final int liveFokus = camConnected && _cameraStatus?['siswa_memperhatikan'] is num
         ? (_cameraStatus!['siswa_memperhatikan'] as num).toInt()
@@ -189,15 +279,19 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
         : (_monitoring?['siswa_tertidur'] is num
             ? (_monitoring!['siswa_tertidur'] as num).toInt()
             : (_presensiList.where((m) => m.isTertidur).length));
-    final int liveHadir = camConnected
-        ? (liveFokus + liveTidur)
-        : (_monitoring?['siswa_hadir'] is num
-            ? (_monitoring!['siswa_hadir'] as num).toInt()
-            : _presensiList.where((m) => !m.isAlpha && !m.isSakit && !m.isIzin).length);
+    final int totalTerdaftar = _presensiList.length;
+    final int siswaHadir = _presensiList.isNotEmpty
+        ? _presensiList
+            .where((m) => m.isHadir || m.isTerlambat || m.isTertidur)
+            .length
+        : (_cameraStatus?['siswa_hadir_hari_ini'] is num
+            ? (_cameraStatus!['siswa_hadir_hari_ini'] as num).toInt()
+            : (_monitoring?['siswa_hadir'] is num
+                ? (_monitoring!['siswa_hadir'] as num).toInt()
+                : 0));
 
     int siswaTidur = liveTidur;
     int siswaFokus = liveFokus;
-    int siswaHadir = liveHadir;
 
     final bool aiOnline =
         _isServerOnline || (_monitoring?['server_online'] == true);
@@ -205,6 +299,9 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
     final String resolusi = (_cameraStatus?['resolusi'] ?? _monitoring?['resolusi'] ?? '640x480').toString();
     final String fps = (_cameraStatus?['fps'] ?? _monitoring?['fps'] ?? '0').toString();
     final String camSource = (_cameraStatus?['source'] ?? 'LIVE CCTV POV').toString();
+    final int? activeCamIdx = _cameraStatus?['camera_index'] is num
+        ? (_cameraStatus!['camera_index'] as num).toInt()
+        : null;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F9),
@@ -403,38 +500,85 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                                 ),
                                 PopupMenuButton<int>(
                                   tooltip: 'Pilih Sumber Kamera',
-                                  onSelected: (idx) async {
-                                    final messenger = ScaffoldMessenger.of(context);
-                                    final res = await ApiService().startCamera(
-                                      cameraIndex: idx == -1 ? null : idx,
-                                    );
-                                    if (!mounted) return;
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text((res['pesan'] ?? 'Mengalihkan kamera...').toString()),
-                                        backgroundColor: res['camera_connected'] == true
-                                            ? const Color(0xFF10B981)
-                                            : const Color(0xFFF59E0B),
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
-                                    await _refreshData();
+                                  enabled: !_isSwitchingCamera,
+                                  onSelected: (idx) {
+                                    if (idx == -2) {
+                                      _showIpCameraDialog();
+                                    } else if (idx == -1) {
+                                      _switchCamera();
+                                    } else {
+                                      _switchCamera(cameraIndex: idx);
+                                    }
                                   },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(value: 1, child: Text('Webcam Eksternal (Index 1)')),
-                                    PopupMenuItem(value: 0, child: Text('Webcam Laptop (Index 0)')),
-                                    PopupMenuItem(value: 2, child: Text('Webcam USB Lain (Index 2)')),
-                                    PopupMenuItem(value: -1, child: Text('Auto Reconnect')),
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: 0,
+                                      child: Text(
+                                        '${camConnected && activeCamIdx == 0 ? '✓ ' : ''}Webcam Laptop / Internal (Index 0)',
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 1,
+                                      child: Text(
+                                        '${camConnected && activeCamIdx == 1 ? '✓ ' : ''}Webcam Eksternal (Index 1)',
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 2,
+                                      child: Text(
+                                        '${camConnected && activeCamIdx == 2 ? '✓ ' : ''}Webcam Eksternal (Index 2)',
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 3,
+                                      child: Text(
+                                        '${camConnected && activeCamIdx == 3 ? '✓ ' : ''}Webcam USB Lain (Index 3)',
+                                      ),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: -1,
+                                      child: Text('Auto Detect Kamera'),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: -2,
+                                      child: Text('URL IP Cam / DroidCam...'),
+                                    ),
                                   ],
-                                  child: const Row(
+                                  child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(Icons.cameraswitch_rounded, color: Colors.white70, size: 15),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Ganti Cam',
-                                        style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                                      ),
+                                      if (_isSwitchingCamera) ...[
+                                        const SizedBox(
+                                          width: 12,
+                                          height: 12,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 1.8,
+                                            color: Colors.white70,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'Mengalihkan...',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 10.5,
+                                          ),
+                                        ),
+                                      ] else ...[
+                                        const Icon(
+                                          Icons.cameraswitch_rounded,
+                                          color: Colors.white70,
+                                          size: 15,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const Text(
+                                          'Ganti Cam',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 10.5,
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -448,6 +592,8 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                               _LiveCctvFeed(
                                 isOnline: aiOnline,
                                 kelas: widget.dosen.kelasAktif,
+                                reconnectEpoch: _feedReconnectEpoch,
+                                onReconnect: () => _switchCamera(),
                               ),
 
                               // [FIREBASE] Overlay Bounding Box jika data berasal dari riwayat Firebase
@@ -547,7 +693,9 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
                         Expanded(
                           child: _buildMetricCard(
                             title: 'Hadir di Kelas',
-                            value: '$siswaHadir',
+                            value: totalTerdaftar > 0
+                                ? '$siswaHadir/$totalTerdaftar'
+                                : '$siswaHadir',
                             icon: Icons.people_alt_outlined,
                             color: const Color(0xFF1E3A8A),
                           ),
@@ -749,7 +897,14 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
 class _LiveCctvFeed extends StatefulWidget {
   final bool isOnline;
   final String kelas;
-  const _LiveCctvFeed({required this.isOnline, required this.kelas});
+  final int reconnectEpoch;
+  final Future<void> Function()? onReconnect;
+  const _LiveCctvFeed({
+    required this.isOnline,
+    required this.kelas,
+    this.reconnectEpoch = 0,
+    this.onReconnect,
+  });
 
   @override
   State<_LiveCctvFeed> createState() => _LiveCctvFeedState();
@@ -846,6 +1001,11 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
         _latestFrame = null;
         _startStreamPolling();
       }
+    } else if (widget.reconnectEpoch != oldWidget.reconnectEpoch &&
+        widget.isOnline) {
+      _hasFeedError = false;
+      _feedErrorMessage = null;
+      _startStreamPolling();
     }
   }
 
@@ -976,7 +1136,11 @@ class _LiveCctvFeedState extends State<_LiveCctvFeed> {
                         vertical: 6,
                       ),
                     ),
-                    onPressed: () {
+                    onPressed: () async {
+                      if (widget.onReconnect != null) {
+                        await widget.onReconnect!();
+                      }
+                      if (!mounted) return;
                       setState(() {
                         _hasFeedError = false;
                         _feedErrorMessage = null;
