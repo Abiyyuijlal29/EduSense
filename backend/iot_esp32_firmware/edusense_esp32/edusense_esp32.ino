@@ -14,6 +14,13 @@
  *    dan Mode Manual dari Aplikasi EduSense (Level 0, 1, 2, 3).
  * 5. Fitur Kickstart PWM (daya penuh sejenak saat mulai berputar dari mati).
  * 6. Kompatibel dengan ESP32 Arduino Core v2.x maupun v3.x.
+ *
+ * PERBAIKAN (urutan kontrol):
+ * - ESP32 sekarang BACA perintah (mode_kipas & kecepatan_kipas) dari Firebase
+ *   DULU (GET), baru jalankan logika Auto + atur PWM, lalu kirim telemetri.
+ * - PATCH ke Firebase tidak lagi menimpa mode_kipas / kecepatan_kipas milik app
+ *   saat mode Manual. Di mode Auto, ESP32 hanya menulis kecepatan_kipas (hasil
+ *   hitungan Auto) supaya app bisa menampilkannya.
  * ==============================================================================
  */
 
@@ -80,6 +87,9 @@ int dutyCyclePWM = 0;             // Nilai 0 - 255
 float suhuTerakhir = 28.0;
 float kelembabanTerakhir = 60.0;
 
+// Penanda: apakah field mode_kipas sudah ada di Firebase (hasil GET terakhir)
+bool modeAdaDiFirebase = false;
+
 unsigned long waktuTelemetriTerakhir = 0;
 const unsigned long INTERVAL_TELEMETRI = 2500; // Kirim data setiap 2.5 detik
 
@@ -137,6 +147,52 @@ int tentukanLevelOtomatis(float suhu, int levelSekarang) {
 // ==========================================
 // 6. KOMUNIKASI CLOUD (FIREBASE & REST API)
 // ==========================================
+
+// LANGKAH 1: Baca perintah terbaru dari Aplikasi (mode & kecepatan) via GET.
+// Dipanggil SEBELUM logika Auto, PWM, dan pengiriman telemetri.
+void bacaPerintahFirebase() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  String url = String(FIREBASE_HOST) + "/iot.json";
+  http.begin(client, url);
+
+  int httpCode = http.GET();
+  if (httpCode == 200) {
+    String response = http.getString();
+    StaticJsonDocument<1024> resDoc;
+    DeserializationError error = deserializeJson(resDoc, response);
+
+    if (!error && resDoc.is<JsonObject>()) {
+      // Mode: hanya terima "Auto" atau "Manual"
+      if (resDoc.containsKey("mode_kipas")) {
+        String modeBaru = resDoc["mode_kipas"].as<String>();
+        if (modeBaru == "Auto" || modeBaru == "Manual") {
+          modeKipas = modeBaru;
+          modeAdaDiFirebase = true;
+        }
+      }
+      // Kecepatan: hanya dipakai bila mode Manual
+      if (resDoc.containsKey("kecepatan_kipas") && modeKipas == "Manual") {
+        int levelBaru = resDoc["kecepatan_kipas"].as<int>();
+        levelKipas = constrain(levelBaru, 0, 3);
+      }
+      Serial.printf("[FIREBASE] GET OK -> perintah mode=%s level=%d\n", modeKipas.c_str(), levelKipas);
+    } else {
+      Serial.printf("[FIREBASE] Gagal baca perintah (parse): %s\n", error.c_str());
+    }
+  } else if (httpCode < 0) {
+    Serial.printf("[FIREBASE ERROR] GET: %s\n", http.errorToString(httpCode).c_str());
+  } else {
+    Serial.printf("[FIREBASE] GET HTTP Code: %d\n", httpCode);
+  }
+  http.end();
+}
+
+// LANGKAH 3: Kirim telemetri. TIDAK menimpa field kontrol milik app.
 void sinkronisasiFirebase(float suhu, float kelembaban) {
   if (WiFi.status() != WL_CONNECTED) return;
 
@@ -152,9 +208,20 @@ void sinkronisasiFirebase(float suhu, float kelembaban) {
   StaticJsonDocument<256> doc;
   doc["suhu"] = suhu;
   doc["kelembaban"] = kelembaban;
-  doc["mode_kipas"] = modeKipas;
-  doc["kecepatan_kipas"] = levelKipas;
   doc["status_ruangan"] = (modeKipas == "Auto") ? "Otomatis Suhu" : "Manual Dosen";
+
+  // Mode Auto: ESP32 yang menentukan level, jadi boleh ditulis agar app bisa menampilkan.
+  // Mode Manual: level dimiliki app, jangan ditimpa.
+  if (modeKipas == "Auto") {
+    doc["kecepatan_kipas"] = levelKipas;
+  }
+  // mode_kipas hanya ditulis bila belum ada di Firebase (inisialisasi pertama)
+  if (!modeAdaDiFirebase) {
+    doc["mode_kipas"] = modeKipas;
+    if (modeKipas == "Manual") {
+      doc["kecepatan_kipas"] = levelKipas;
+    }
+  }
 
   String requestBody;
   serializeJson(doc, requestBody);
@@ -163,18 +230,7 @@ void sinkronisasiFirebase(float suhu, float kelembaban) {
   Serial.printf("[FIREBASE] PATCH HTTP Code: %d\n", httpCode);
 
   if (httpCode == 200) {
-    // Ambil respon instruksi kontrol bila dosen mengubah mode / speed dari HP
-    String response = http.getString();
-    StaticJsonDocument<256> resDoc;
-    DeserializationError error = deserializeJson(resDoc, response);
-    if (!error) {
-      if (resDoc.containsKey("mode_kipas")) {
-        modeKipas = resDoc["mode_kipas"].as<String>();
-      }
-      if (resDoc.containsKey("kecepatan_kipas") && modeKipas == "Manual") {
-        levelKipas = resDoc["kecepatan_kipas"].as<int>();
-      }
-    }
+    modeAdaDiFirebase = true; // field mode_kipas sudah tersimpan
   } else if (httpCode < 0) {
     Serial.printf("[FIREBASE ERROR] %s\n", http.errorToString(httpCode).c_str());
   }
@@ -184,7 +240,19 @@ void sinkronisasiFirebase(float suhu, float kelembaban) {
   String urlLab = String(FIREBASE_HOST) + "/iot_ruangan/ruang_lab.json";
   http.begin(client, urlLab);
   http.addHeader("Content-Type", "application/json");
-  http.PATCH(requestBody);
+
+  // Node ruang_lab: kirim semua field (mode & level) apa adanya setelah perintah terbaru dibaca,
+  // sehingga isinya sudah sinkron dengan perintah dari app.
+  StaticJsonDocument<256> docLab;
+  docLab["suhu"] = suhu;
+  docLab["kelembaban"] = kelembaban;
+  docLab["mode_kipas"] = modeKipas;
+  docLab["kecepatan_kipas"] = levelKipas;
+  docLab["status_ruangan"] = (modeKipas == "Auto") ? "Otomatis Suhu" : "Manual Dosen";
+  String bodyLab;
+  serializeJson(docLab, bodyLab);
+
+  http.PATCH(bodyLab);
   http.end();
 }
 
@@ -290,6 +358,9 @@ void loop() {
       suhuTerakhir = suhu;
       kelembabanTerakhir = kelembaban;
 
+      // 0. BACA perintah terbaru dari Aplikasi dulu (mode & level Manual)
+      bacaPerintahFirebase();
+
       // 1. Logika penentuan level otomatis jika mode Auto
       if (modeKipas == "Auto") {
         levelKipas = tentukanLevelOtomatis(suhuTerakhir, levelKipas);
@@ -309,7 +380,9 @@ void loop() {
 
       // 4. Sinkronisasi ke Aplikasi EduSense (Firebase & Server)
       sinkronisasiFirebase(suhuTerakhir, kelembabanTerakhir);
-      sinkronisasiFastAPI(suhuTerakhir, kelembabanTerakhir);
+      // Jalur FastAPI dinonaktifkan: backend bisa menimpa perintah Manual dari app.
+      // Kontrol kipas cukup lewat Firebase. Hapus tanda // di bawah kalau mau dipakai lagi.
+      // sinkronisasiFastAPI(suhuTerakhir, kelembabanTerakhir);
     }
   }
 
